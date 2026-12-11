@@ -5309,29 +5309,76 @@ tbody tr:hover {
   justify-content: center;
 }
 
-.dp-select {
+.dp-head-pill {
   height: 24px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
+  border-radius: 7px;
+  border: 1px solid transparent;
   background: var(--warm);
   color: var(--text);
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
-  padding: 0 5px;
+  padding: 0 7px;
   cursor: pointer;
-  outline: none;
-  transition: border-color 0.14s ease, background 0.14s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: all 0.13s ease;
 }
 
-.dp-select:hover,
-.dp-select:focus {
+.dp-head-pill:hover {
   background: #ffffff;
-  border-color: var(--primary);
+  border-color: var(--border);
+  color: var(--primary);
 }
 
-.dp-select-year {
-  min-width: 54px;
+.dp-head-pill.is-active {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+
+.dp-subgrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 8px 0;
+  min-height: 186px;
+  align-content: center;
+}
+
+.dp-subgrid-item {
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: var(--warm);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.13s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dp-subgrid-item:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+
+.dp-subgrid-item.is-today:not(.is-selected) {
+  background: #faf4ef;
+  border-color: var(--primary-border);
+  color: var(--primary);
+}
+
+.dp-subgrid-item.is-selected {
+  background: var(--primary);
+  color: #ffffff;
+  box-shadow: 0 3px 8px rgba(143, 38, 53, 0.24);
 }
 
 .dp-weekdays {
@@ -5429,22 +5476,25 @@ tbody tr:hover {
   border: 1px solid var(--border);
 }
 
-.dp-time-select {
+.dp-time-num {
+  width: 24px;
   border: 0;
   background: transparent;
   font-family: inherit;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--text);
-  padding: 1px 2px;
-  border-radius: 4px;
-  cursor: pointer;
+  text-align: center;
+  padding: 2px 1px;
+  border-radius: 5px;
   outline: none;
+  font-variant-numeric: tabular-nums;
 }
 
-.dp-time-select:focus {
+.dp-time-num:focus {
   background: #ffffff;
   color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary-border);
 }
 
 .dp-time-colon {

@@ -311,6 +311,10 @@ export function DatePickerField({
   const [viewMonth, setViewMonth] = useState<number>(
     () => parsed?.month ?? today.getMonth(),
   )
+  const [viewMode, setViewMode] = useState<"days" | "months" | "years">("days")
+  const [yearStart, setYearStart] = useState<number>(
+    () => Math.floor((parsed?.year ?? today.getFullYear()) / 12) * 12,
+  )
   const [pos, setPos] = useState<{ top: number; left: number; ready: boolean }>({
     top: 0,
     left: 0,
@@ -322,12 +326,12 @@ export function DatePickerField({
   const isBlocked = Boolean(disabled || readOnly)
 
   useEffect(() => {
-    if (open && parsed) {
-      setViewYear(parsed.year)
-      setViewMonth(parsed.month)
-    } else if (open && !parsed) {
-      setViewYear(today.getFullYear())
-      setViewMonth(today.getMonth())
+    if (open) {
+      setViewMode("days")
+      const baseYear = parsed?.year ?? today.getFullYear()
+      setViewYear(baseYear)
+      setViewMonth(parsed?.month ?? today.getMonth())
+      setYearStart(Math.floor(baseYear / 12) * 12)
     }
   }, [open])
 
@@ -458,8 +462,12 @@ export function DatePickerField({
     if (!includeTime) setOpen(false)
   }
 
-  const goPrevMonth = () => {
-    if (viewMonth === 0) {
+  const handlePrevNav = () => {
+    if (viewMode === "years") {
+      setYearStart((y) => y - 12)
+    } else if (viewMode === "months") {
+      setViewYear((y) => y - 1)
+    } else if (viewMonth === 0) {
       setViewMonth(11)
       setViewYear((y) => y - 1)
     } else {
@@ -467,14 +475,23 @@ export function DatePickerField({
     }
   }
 
-  const goNextMonth = () => {
-    if (viewMonth === 11) {
+  const handleNextNav = () => {
+    if (viewMode === "years") {
+      setYearStart((y) => y + 12)
+    } else if (viewMode === "months") {
+      setViewYear((y) => y + 1)
+    } else if (viewMonth === 11) {
       setViewMonth(0)
       setViewYear((y) => y + 1)
     } else {
       setViewMonth((m) => m + 1)
     }
   }
+
+  const yearGrid = useMemo(
+    () => Array.from({ length: 12 }, (_, idx) => yearStart + idx),
+    [yearStart],
+  )
 
   const calendarDays = useMemo(() => {
     const firstDayOfMonth = new Date(viewYear, viewMonth, 1)
@@ -506,14 +523,6 @@ export function DatePickerField({
     }
     return cells
   }, [viewYear, viewMonth])
-
-  const yearOptions = useMemo(() => {
-    const minY = Math.min(2018, viewYear - 5, parsed?.year ?? viewYear)
-    const maxY = Math.max(2035, viewYear + 5, parsed?.year ?? viewYear)
-    const arr: number[] = []
-    for (let y = minY; y <= maxY; y++) arr.push(y)
-    return arr
-  }, [viewYear, parsed?.year])
 
   const displayStr = formatDisplayDate(currentValue, includeTime, showSeconds)
   const fallbackPlaceholder =
@@ -591,85 +600,138 @@ export function DatePickerField({
               <button
                 type="button"
                 className="dp-nav-btn"
-                onClick={goPrevMonth}
-                aria-label="Bulan sebelumnya"
+                onClick={handlePrevNav}
+                aria-label="Sebelumnya"
               >
                 <Icon name="chevronLeft" size={12} />
               </button>
 
               <div className="dp-header-selects">
-                <select
-                  className="dp-select"
-                  value={viewMonth}
-                  onChange={(e) => setViewMonth(Number(e.target.value))}
-                  aria-label="Pilih bulan"
+                <button
+                  type="button"
+                  className={`dp-head-pill ${viewMode === "months" ? "is-active" : ""}`}
+                  onClick={() =>
+                    setViewMode((m) => (m === "months" ? "days" : "months"))
+                  }
                 >
-                  {DP_MONTHS.map((mName, idx) => (
-                    <option key={mName} value={idx}>
-                      {mName}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  className="dp-select dp-select-year"
-                  value={viewYear}
-                  onChange={(e) => setViewYear(Number(e.target.value))}
-                  aria-label="Pilih tahun"
+                  <span>{DP_MONTHS[viewMonth]}</span>
+                  <Icon name="down" size={10} />
+                </button>
+                <button
+                  type="button"
+                  className={`dp-head-pill ${viewMode === "years" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setYearStart(Math.floor(viewYear / 12) * 12)
+                    setViewMode((m) => (m === "years" ? "days" : "years"))
+                  }}
                 >
-                  {yearOptions.map((y) => (
-                    <option key={y} value={y}>
-                      {y}
-                    </option>
-                  ))}
-                </select>
+                  <span>{viewYear}</span>
+                  <Icon name="down" size={10} />
+                </button>
               </div>
 
               <button
                 type="button"
                 className="dp-nav-btn"
-                onClick={goNextMonth}
-                aria-label="Bulan berikutnya"
+                onClick={handleNextNav}
+                aria-label="Berikutnya"
               >
                 <Icon name="chevron" size={12} />
               </button>
             </div>
 
-            <div className="dp-weekdays">
-              {DP_WEEKDAYS.map((wd) => (
-                <span key={wd} className="dp-weekday">
-                  {wd}
-                </span>
-              ))}
-            </div>
+            {viewMode === "days" && (
+              <>
+                <div className="dp-weekdays">
+                  {DP_WEEKDAYS.map((wd) => (
+                    <span key={wd} className="dp-weekday">
+                      {wd}
+                    </span>
+                  ))}
+                </div>
 
-            <div className="dp-grid">
-              {calendarDays.map((cell) => {
-                const isToday =
-                  cell.year === today.getFullYear() &&
-                  cell.month === today.getMonth() &&
-                  cell.day === today.getDate()
-                const isSelected =
-                  Boolean(parsed) &&
-                  parsed!.year === cell.year &&
-                  parsed!.month === cell.month &&
-                  parsed!.day === cell.day
+                <div className="dp-grid">
+                  {calendarDays.map((cell) => {
+                    const isToday =
+                      cell.year === today.getFullYear() &&
+                      cell.month === today.getMonth() &&
+                      cell.day === today.getDate()
+                    const isSelected =
+                      Boolean(parsed) &&
+                      parsed!.year === cell.year &&
+                      parsed!.month === cell.month &&
+                      parsed!.day === cell.day
 
-                return (
-                  <button
-                    key={`${cell.year}-${cell.month}-${cell.day}`}
-                    type="button"
-                    className={`dp-day ${cell.outside ? "is-outside" : ""} ${
-                      isToday ? "is-today" : ""
-                    } ${isSelected ? "is-selected" : ""}`}
-                    onClick={() =>
-                      handleSelectDay(cell.year, cell.month, cell.day)
-                    }
-                  >
-                    {cell.day}
-                  </button>
-                )
-              })}
-            </div>
+                    return (
+                      <button
+                        key={`${cell.year}-${cell.month}-${cell.day}`}
+                        type="button"
+                        className={`dp-day ${cell.outside ? "is-outside" : ""} ${
+                          isToday ? "is-today" : ""
+                        } ${isSelected ? "is-selected" : ""}`}
+                        onClick={() =>
+                          handleSelectDay(cell.year, cell.month, cell.day)
+                        }
+                      >
+                        {cell.day}
+                      </button>
+                    )
+                  })}
+                </div>
+              </>
+            )}
+
+            {viewMode === "months" && (
+              <div className="dp-subgrid">
+                {DP_MONTHS_SHORT.map((mLabel, mIdx) => {
+                  const isCurrentMonth =
+                    viewYear === today.getFullYear() && mIdx === today.getMonth()
+                  const isSelectedMonth =
+                    Boolean(parsed) &&
+                    parsed!.year === viewYear &&
+                    parsed!.month === mIdx
+                  return (
+                    <button
+                      key={mLabel}
+                      type="button"
+                      className={`dp-subgrid-item ${
+                        isCurrentMonth ? "is-today" : ""
+                      } ${isSelectedMonth ? "is-selected" : ""}`}
+                      onClick={() => {
+                        setViewMonth(mIdx)
+                        setViewMode("days")
+                      }}
+                    >
+                      {mLabel}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
+            {viewMode === "years" && (
+              <div className="dp-subgrid">
+                {yearGrid.map((yr) => {
+                  const isCurrentYear = yr === today.getFullYear()
+                  const isSelectedYear = Boolean(parsed) && parsed!.year === yr
+                  return (
+                    <button
+                      key={yr}
+                      type="button"
+                      className={`dp-subgrid-item ${
+                        isCurrentYear ? "is-today" : ""
+                      } ${isSelectedYear ? "is-selected" : ""}`}
+                      onClick={() => {
+                        setViewYear(yr)
+                        setViewMode("months")
+                      }}
+                    >
+                      {yr}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
 
             {includeTime && (
               <div className="dp-time-bar">
@@ -678,52 +740,79 @@ export function DatePickerField({
                   <span>Waktu</span>
                 </span>
                 <div className="dp-time-controls">
-                  <select
-                    className="dp-time-select"
-                    value={activeHour}
-                    onChange={(e) =>
-                      handleTimePartChange("hour", Number(e.target.value))
-                    }
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={2}
+                    className="dp-time-num"
                     aria-label="Jam"
-                  >
-                    {Array.from({ length: 24 }, (_, i) => (
-                      <option key={i} value={i}>
-                        {pad2(i)}
-                      </option>
-                    ))}
-                  </select>
+                    value={pad2(activeHour)}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowUp") {
+                        e.preventDefault()
+                        handleTimePartChange("hour", (activeHour + 1) % 24)
+                      } else if (e.key === "ArrowDown") {
+                        e.preventDefault()
+                        handleTimePartChange("hour", (activeHour + 23) % 24)
+                      }
+                    }}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, "").slice(-2)
+                      const n = digits ? Math.min(23, Number(digits)) : 0
+                      handleTimePartChange("hour", n)
+                    }}
+                  />
                   <span className="dp-time-colon">:</span>
-                  <select
-                    className="dp-time-select"
-                    value={activeMinute}
-                    onChange={(e) =>
-                      handleTimePartChange("minute", Number(e.target.value))
-                    }
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={2}
+                    className="dp-time-num"
                     aria-label="Menit"
-                  >
-                    {Array.from({ length: 60 }, (_, i) => (
-                      <option key={i} value={i}>
-                        {pad2(i)}
-                      </option>
-                    ))}
-                  </select>
+                    value={pad2(activeMinute)}
+                    onFocus={(e) => e.currentTarget.select()}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowUp") {
+                        e.preventDefault()
+                        handleTimePartChange("minute", (activeMinute + 1) % 60)
+                      } else if (e.key === "ArrowDown") {
+                        e.preventDefault()
+                        handleTimePartChange("minute", (activeMinute + 59) % 60)
+                      }
+                    }}
+                    onChange={(e) => {
+                      const digits = e.target.value.replace(/\D/g, "").slice(-2)
+                      const n = digits ? Math.min(59, Number(digits)) : 0
+                      handleTimePartChange("minute", n)
+                    }}
+                  />
                   {showSeconds && (
                     <>
                       <span className="dp-time-colon">:</span>
-                      <select
-                        className="dp-time-select"
-                        value={activeSecond}
-                        onChange={(e) =>
-                          handleTimePartChange("second", Number(e.target.value))
-                        }
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={2}
+                        className="dp-time-num"
                         aria-label="Detik"
-                      >
-                        {Array.from({ length: 60 }, (_, i) => (
-                          <option key={i} value={i}>
-                            {pad2(i)}
-                          </option>
-                        ))}
-                      </select>
+                        value={pad2(activeSecond)}
+                        onFocus={(e) => e.currentTarget.select()}
+                        onKeyDown={(e) => {
+                          if (e.key === "ArrowUp") {
+                            e.preventDefault()
+                            handleTimePartChange("second", (activeSecond + 1) % 60)
+                          } else if (e.key === "ArrowDown") {
+                            e.preventDefault()
+                            handleTimePartChange("second", (activeSecond + 59) % 60)
+                          }
+                        }}
+                        onChange={(e) => {
+                          const digits = e.target.value.replace(/\D/g, "").slice(-2)
+                          const n = digits ? Math.min(59, Number(digits)) : 0
+                          handleTimePartChange("second", n)
+                        }}
+                      />
                     </>
                   )}
                 </div>
