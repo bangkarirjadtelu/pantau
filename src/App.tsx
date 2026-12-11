@@ -50,6 +50,7 @@ import {
   Icon,
   Input,
   Modal,
+  MultiSearchableSelect,
   SearchableSelect,
   Select,
   Spinner,
@@ -206,6 +207,47 @@ const calcCalendarDuration = (startStr?: string, endStr?: string): string => {
 }
 
 const emp = (list: Employee[], id: string) => list.find((x) => x.id === id)
+
+const docEmpIds = (doc?: {
+  employeeId?: string
+  employeeIds?: string[]
+}): string[] => {
+  if (!doc) return []
+  const raw = [
+    ...(doc.employeeIds || []),
+    ...(doc.employeeId ? [doc.employeeId] : []),
+  ]
+    .map((x) => String(x || "").trim())
+    .filter(Boolean)
+  return Array.from(new Set(raw))
+}
+
+const docEmps = (
+  list: Employee[],
+  doc?: { employeeId?: string; employeeIds?: string[] },
+): Employee[] =>
+  docEmpIds(doc)
+    .map((id) => emp(list, id))
+    .filter((e): e is Employee => Boolean(e))
+
+const docEmpLabel = (
+  list: Employee[],
+  doc?: { employeeId?: string; employeeIds?: string[] },
+  fallback = "Belum diisi (PIC)",
+): string => {
+  const matched = docEmps(list, doc)
+  if (matched.length === 0) return fallback
+  if (matched.length === 1) return matched[0].nama
+  return `${matched[0].nama} (+${matched.length - 1} lainnya)`
+}
+
+const docEmpSearchText = (
+  list: Employee[],
+  doc?: { employeeId?: string; employeeIds?: string[] },
+): string =>
+  docEmps(list, doc)
+    .map((e) => `${e.nama} ${e.nip} ${e.loker}`)
+    .join(" ")
 
 const currentStage = (r: RIS) =>
   r.stages.find((s) => s.mulai && !s.selesai) ??
@@ -1322,10 +1364,7 @@ function DocumentExplorer({
   const baResults = ba.filter(
     (r) =>
       inRange(baDate(r)) &&
-      `${r.nde} ${r.nomor} ${emp(employees, r.employeeId)?.nama} ${emp(
-        employees,
-        r.employeeId,
-      )?.nip} ${r.handling.at(-1)?.posisi}`
+      `${r.nde} ${r.nomor} ${docEmpSearchText(employees, r)} ${r.handling.at(-1)?.posisi}`
         .toLowerCase()
         .includes(q),
   )
@@ -1333,7 +1372,7 @@ function DocumentExplorer({
   const risResults = ris.filter(
     (r) =>
       inRange(risDate(r)) &&
-      `${r.nomor} ${r.nde} ${emp(employees, r.employeeId)?.nama} ${r.workflow
+      `${r.nomor} ${r.nde} ${docEmpSearchText(employees, r)} ${r.workflow
         } ${currentStage(r).nama}`
         .toLowerCase()
         .includes(q),
@@ -1443,8 +1482,7 @@ function DocumentExplorer({
                       : `Draf · NDE ${r.nde}`}
                   </strong>
                   <small>
-                    {r.nde} ·{" "}
-                    {emp(employees, r.employeeId)?.nama || "Belum diisi (PIC)"}
+                    {r.nde} · {docEmpLabel(employees, r)}
                   </small>
                 </span>
               </span>
@@ -1466,7 +1504,7 @@ function DocumentExplorer({
                 <span>
                   <strong>{r.nomor}</strong>
                   <small>
-                    {r.nde} · {emp(employees, r.employeeId)?.nama}
+                    {r.nde} · {docEmpLabel(employees, r, "-")}
                   </small>
                 </span>
               </span>
@@ -1688,7 +1726,7 @@ function PositionMonitor({
                         <span>
                           <strong>{r.nomor}</strong>
                           <small>
-                            {emp(employees, r.employeeId)?.nama} · Mulai{" "}
+                            {docEmpLabel(employees, r, "-")} · Mulai{" "}
                             {shortDate(r.handling.at(-1)?.mulai)}
                           </small>
                         </span>
@@ -1911,7 +1949,7 @@ function StageMonitor({
                           <strong>{r.nomor}</strong>
                           <small>
                             {r.baId ? `BA: ${r.baId}` : "BA: Belum diisi"} ·{" "}
-                            {emp(employees, r.employeeId)?.nama}
+                            {docEmpLabel(employees, r, "-")}
                           </small>
                           <small>
                             Mulai {shortDate(currentStage(r).mulai)} ·
@@ -2811,6 +2849,7 @@ function BAPage({
   initialFilter,
   log,
   notify,
+  onQuickAddEmployee,
 }: {
   records: BA[]
   setRecords: (b: BA[]) => void
@@ -2821,6 +2860,12 @@ function BAPage({
   initialFilter: string
   log: (action: string, target: string, description: string) => void
   notify: (msg: string, type?: "success" | "error" | "info") => void
+  onQuickAddEmployee?: (input: {
+    nama: string
+    nip: string
+    loker: string
+    unit: string
+  }) => string | null
 }) {
   const [search, setSearch] = useState(
     initialFilter &&
@@ -2852,7 +2897,7 @@ function BAPage({
 
   // Complete / Edit BA states (untuk PIC Drafter & Admin)
   const [completeTarget, setCompleteTarget] = useState<BA | null>(null)
-  const [editEmployeeId, setEditEmployeeId] = useState("")
+  const [editEmployeeIds, setEditEmployeeIds] = useState<string[]>([])
   const [editJenis, setEditJenis] = useState("JAD - Pengangkatan pertama")
   const [editCustomJenis, setEditCustomJenis] = useState("")
   const [editProposedPosition, setEditProposedPosition] = useState("")
@@ -2871,7 +2916,9 @@ function BAPage({
   const [decisionNomorBA, setDecisionNomorBA] = useState("")
   const [decisionTanggalTerbit, setDecisionTanggalTerbit] = useState("")
 
-  const [formEmployeeId, setFormEmployeeId] = useState(employees[0]?.id || "")
+  const [formEmployeeIds, setFormEmployeeIds] = useState<string[]>(
+    employees[0]?.id ? [employees[0].id] : [],
+  )
   const [formProposedPosition, setFormProposedPosition] = useState("")
   const [formHandlingPosition, setFormHandlingPosition] = useState(
     sotkPositions[0]?.nama || "",
@@ -2945,10 +2992,10 @@ function BAPage({
   }, [initialFilter, isDrafter, isMbaAul])
 
   const filtered = scopedRecords.filter((r) => {
-    const matchesSearch = `${r.nde} ${r.nomor} ${r.picName || ""} ${emp(
+    const matchesSearch = `${r.nde} ${r.nomor} ${r.picName || ""} ${docEmpSearchText(
       employees,
-      r.employeeId,
-    )?.nama} ${emp(employees, r.employeeId)?.nip}`
+      r,
+    )}`
       .toLowerCase()
       .includes(search.toLowerCase())
     const currentPos = r.handling.at(-1)?.posisi ?? ""
@@ -3035,7 +3082,13 @@ function BAPage({
         : selfPic.name
       const finalPicPhone = isKaur ? formPicPhone.trim() : selfPic.phone
       const ndeValue = String(f.get("nde") || "").trim()
-      const targetEmp = emp(employees, formEmployeeId)
+      const selectedEmps = docEmps(employees, { employeeIds: formEmployeeIds })
+      const targetEmp = selectedEmps[0]
+      const targetEmpSummary = docEmpLabel(
+        employees,
+        { employeeIds: formEmployeeIds },
+        "Pegawai",
+      )
       const assigner = user?.fullName || "Kaur Pengembangan Karir"
 
       const finalProposedPosition =
@@ -3073,7 +3126,8 @@ function BAPage({
         id: crypto.randomUUID(),
         nde: ndeValue,
         nomor: "Belum diisi", // Draf awal belum memiliki nomor resmi BA
-        employeeId: isCreatedByKaur ? "" : formEmployeeId,
+        employeeId: isCreatedByKaur ? "" : formEmployeeIds[0] || "",
+        employeeIds: isCreatedByKaur ? [] : formEmployeeIds,
         posisiUsulan: isCreatedByKaur ? "Belum diisi" : finalProposedPosition,
         jenis: isCreatedByKaur ? "Belum diisi" : finalJenis,
         catatan: String(f.get("catatan") || ""),
@@ -3124,8 +3178,12 @@ function BAPage({
           nde: ndeValue,
           employeeName: isCreatedByKaur
             ? "Akan dilengkapi oleh Drafter"
-            : targetEmp?.nama || "Pegawai",
-          nip: isCreatedByKaur ? undefined : targetEmp?.nip,
+            : targetEmpSummary,
+          nip: isCreatedByKaur
+            ? undefined
+            : selectedEmps.length === 1
+              ? targetEmp?.nip
+              : undefined,
           proposedPosition: isCreatedByKaur
             ? "Akan dilengkapi oleh Drafter"
             : formProposedPosition,
@@ -3148,7 +3206,10 @@ function BAPage({
 
   const openCompleteModal = (item: BA) => {
     setCompleteTarget(item)
-    setEditEmployeeId(item.employeeId || employees[0]?.id || "")
+    const existingIds = docEmpIds(item)
+    setEditEmployeeIds(
+      existingIds.length ? existingIds : employees[0]?.id ? [employees[0].id] : [],
+    )
     setEditJenis(
       item.jenis && item.jenis !== "Belum diisi"
         ? item.jenis
@@ -3173,8 +3234,8 @@ function BAPage({
   const saveCompletedBA = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!completeTarget) return
-    if (!editEmployeeId) {
-      notify("Silakan pilih pegawai terlebih dahulu.", "error")
+    if (editEmployeeIds.length === 0) {
+      notify("Silakan pilih minimal 1 pegawai terlebih dahulu.", "error")
       return
     }
     const now = new Date().toISOString()
@@ -3183,12 +3244,17 @@ function BAPage({
     const finalJenis =
       selectedJenis === "Lainnya" && custom ? custom : selectedJenis
 
-    const targetEmp = emp(employees, editEmployeeId)
+    const empSummary = docEmpLabel(
+      employees,
+      { employeeIds: editEmployeeIds },
+      "Pegawai",
+    )
     const updaterName = user?.fullName || "PIC Drafter"
 
     const updatedItem: BA = {
       ...completeTarget,
-      employeeId: editEmployeeId,
+      employeeId: editEmployeeIds[0] || "",
+      employeeIds: editEmployeeIds,
       jenis: finalJenis,
       posisiUsulan: editProposedPosition.trim() || "Belum diisi",
       catatan: editCatatan.trim(),
@@ -3218,8 +3284,7 @@ function BAPage({
     log(
       "Melengkapi Data Draf BA",
       updatedItem.nde,
-      `Data draf BA NDE ${updatedItem.nde} berhasil dilengkapi untuk pegawai ${targetEmp?.nama || "Pegawai"
-      } (${finalJenis}) oleh ${updaterName}.`,
+      `Data draf BA NDE ${updatedItem.nde} berhasil dilengkapi untuk ${empSummary} (${finalJenis}) oleh ${updaterName}.`,
     )
     notify(
       `Data draf BA NDE ${updatedItem.nde} berhasil disimpan & dilengkapi.`,
@@ -3244,7 +3309,7 @@ function BAPage({
     const finalPicPhone = formPicPhone.trim()
     const assigner = user?.fullName || "Kaur Pengembangan Karir"
     const catatanDisposisi = String(f.get("catatanDisposisi") || "").trim()
-    const targetEmp = emp(employees, assignTarget.employeeId)
+    const targetEmp = emp(employees, docEmpIds(assignTarget)[0] || "")
 
     const updatedItem: BA = {
       ...assignTarget,
@@ -3537,7 +3602,7 @@ function BAPage({
             <Button
               icon="plus"
               onClick={() => {
-                setFormEmployeeId(employees[0]?.id || "")
+                setFormEmployeeIds(employees[0]?.id ? [employees[0].id] : [])
                 setFormProposedPosition("")
                 setFormHandlingPosition(sotkPositions[0]?.nama || "")
                 setFormJenis("JAD - Pengangkatan pertama")
@@ -3693,31 +3758,49 @@ function BAPage({
                         <small style={{ marginTop: "1px" }}>NDE: {r.nde}</small>
                       </td>
                       <td style={{ whiteSpace: "nowrap" }}>
-                        {r.employeeId && emp(employees, r.employeeId) ? (
-                          <>
-                            <strong>
-                              {emp(employees, r.employeeId)?.nama}
-                            </strong>
-                            <small style={{ marginTop: "1px" }}>
-                              {emp(employees, r.employeeId)?.nip} ·{" "}
-                              {emp(employees, r.employeeId)?.loker}
-                            </small>
-                          </>
-                        ) : (
-                          <div
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "4px",
-                              color: "#d97706",
-                              fontSize: "10.5px",
-                              fontWeight: 500,
-                            }}
-                          >
-                            <span>⏳</span>
-                            <span>Belum diisi (PIC)</span>
-                          </div>
-                        )}
+                        {(() => {
+                          const emps = docEmps(employees, r)
+                          if (emps.length > 0) {
+                            return (
+                              <>
+                                <div
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "5px",
+                                  }}
+                                >
+                                  <strong>{emps[0].nama}</strong>
+                                  {emps.length > 1 && (
+                                    <Badge tone="accent">
+                                      +{emps.length - 1} lainnya
+                                    </Badge>
+                                  )}
+                                </div>
+                                <small style={{ marginTop: "1px" }}>
+                                  {emps.length === 1
+                                    ? `${emps[0].nip} · ${emps[0].loker}`
+                                    : `${emps.length} pegawai tercantum`}
+                                </small>
+                              </>
+                            )
+                          }
+                          return (
+                            <div
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "4px",
+                                color: "#d97706",
+                                fontSize: "10.5px",
+                                fontWeight: 500,
+                              }}
+                            >
+                              <span>⏳</span>
+                              <span>Belum diisi (PIC)</span>
+                            </div>
+                          )
+                        })()}
                       </td>
                       <td style={{ whiteSpace: "nowrap" }}>
                         {r.picName ? (
@@ -3855,7 +3938,7 @@ function BAPage({
                             alignItems: "center",
                           }}
                         >
-                          {(!r.employeeId ||
+                          {(docEmpIds(r).length === 0 ||
                             !r.jenis ||
                             r.jenis === "Belum diisi") && (
                               <button
@@ -3885,9 +3968,7 @@ function BAPage({
                               className="table-action-wa"
                               title={`Chat WhatsApp ke ${r.picName}`}
                               onClick={() => {
-                                const empName =
-                                  emp(employees, r.employeeId)?.nama ||
-                                  "Pegawai"
+                                const empName = docEmpLabel(employees, r, "Pegawai")
                                 const waUrl = buildWhatsAppReminderUrl({
                                   phone: r.picPhone || "081234567890",
                                   picName: r.picName || "Mba Aul",
@@ -3957,7 +4038,7 @@ function BAPage({
                     </Badge>
                   </div>
                   <DataValue label="Pegawai">
-                    {emp(employees, r.employeeId)?.nama}
+                    {docEmpLabel(employees, r, "Belum diisi")}
                   </DataValue>
                   {r.picName && (
                     <DataValue label="Petugas PIC (Drafter)">
@@ -4009,8 +4090,7 @@ function BAPage({
                           fontSize: "12px",
                         }}
                         onClick={() => {
-                          const empName =
-                            emp(employees, r.employeeId)?.nama || "Pegawai"
+                          const empName = docEmpLabel(employees, r, "Pegawai")
                           const waUrl = buildWhatsAppReminderUrl({
                             phone: r.picPhone || "081234567890",
                             picName: r.picName || "Mba Aul",
@@ -4147,14 +4227,14 @@ function BAPage({
             {/* Tombol Lengkapi / Ubah Data BA untuk PIC Drafter & Admin */}
             <Button
               variant={
-                !selected.employeeId || selected.jenis === "Belum diisi"
+                docEmpIds(selected).length === 0 || selected.jenis === "Belum diisi"
                   ? "primary"
                   : "secondary"
               }
               icon="edit"
               onClick={() => openCompleteModal(selected)}
             >
-              {!selected.employeeId || selected.jenis === "Belum diisi"
+              {docEmpIds(selected).length === 0 || selected.jenis === "Belum diisi"
                 ? "Lengkapi Data Draf BA"
                 : "Ubah / Edit Data BA"}
             </Button>
@@ -4498,23 +4578,78 @@ function BAPage({
               )}
             </DetailSection>
 
-            <DetailSection title="Informasi Pegawai">
-              {selected.employeeId && emp(employees, selected.employeeId) ? (
-                <>
-                  <DataValue label="Nama Pegawai">
-                    {emp(employees, selected.employeeId)?.nama}
-                  </DataValue>
-                  <DataValue label="NIP">
-                    {emp(employees, selected.employeeId)?.nip}
-                  </DataValue>
-                  <DataValue label="Loker / Bagian">
-                    {emp(employees, selected.employeeId)?.loker}
-                  </DataValue>
-                  <DataValue label="Unit / Fakultas">
-                    {emp(employees, selected.employeeId)?.unit}
-                  </DataValue>
-                </>
-              ) : (
+            <DetailSection
+              title={`Informasi Pegawai${
+                docEmps(employees, selected).length > 1
+                  ? ` (${docEmps(employees, selected).length} Orang)`
+                  : ""
+              }`}
+            >
+              {(() => {
+                const emps = docEmps(employees, selected)
+                if (emps.length === 1) {
+                  return (
+                    <>
+                      <DataValue label="Nama Pegawai">{emps[0].nama}</DataValue>
+                      <DataValue label="NIP">{emps[0].nip}</DataValue>
+                      <DataValue label="Loker / Bagian">
+                        {emps[0].loker}
+                      </DataValue>
+                      <DataValue label="Unit / Fakultas">
+                        {emps[0].unit}
+                      </DataValue>
+                    </>
+                  )
+                }
+                if (emps.length > 1) {
+                  return (
+                    <div
+                      style={{
+                        gridColumn: "1 / -1",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "6px",
+                        maxHeight: "200px",
+                        overflowY: "auto",
+                      }}
+                    >
+                      {emps.map((e, idx) => (
+                        <div
+                          key={e.id}
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "8px",
+                            padding: "7px 10px",
+                            borderRadius: "8px",
+                            background: "var(--warm)",
+                            border: "1px solid var(--border)",
+                            fontSize: "11px",
+                          }}
+                        >
+                          <div>
+                            <strong>
+                              {idx + 1}. {e.nama}
+                            </strong>
+                            <span
+                              style={{
+                                display: "block",
+                                fontSize: "10px",
+                                color: "var(--muted)",
+                              }}
+                            >
+                              NIP: {e.nip} · {e.loker} · {e.unit}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                }
+                return null
+              })()}
+              {docEmps(employees, selected).length === 0 && (
                 <div
                   style={{
                     gridColumn: "1 / -1",
@@ -4627,9 +4762,11 @@ function BAPage({
                             phone: selected.picPhone || "081234567890",
                             picName: selected.picName || "Mba Aul",
                             nde: selected.nde,
-                            employeeName:
-                              emp(employees, selected.employeeId)?.nama ||
+                            employeeName: docEmpLabel(
+                              employees,
+                              selected,
                               "Pegawai",
+                            ),
                             currentPosition: selected.handling.at(-1)?.posisi,
                             nomorBA: selected.nomor,
                           })}
@@ -4797,12 +4934,16 @@ function BAPage({
 
               {!isKaur && (
                 <>
-                  <Field label="Nama Pegawai (Pencarian NIP/Nama)">
-                    <SearchableSelect
-                      value={formEmployeeId}
-                      onChange={setFormEmployeeId}
+                  <Field
+                    label="Nama Pegawai (Bisa Pilih Banyak)"
+                    hint="Cari NIP/nama, klik untuk memilih satu atau lebih pegawai"
+                  >
+                    <MultiSearchableSelect
+                      values={formEmployeeIds}
+                      onChange={setFormEmployeeIds}
                       options={employeeOptions}
                       placeholder="Ketik untuk mencari nama atau NIP pegawai..."
+                      onQuickCreate={onQuickAddEmployee}
                     />
                   </Field>
                   <Field label="Jenis Pekerjaan">
@@ -5461,8 +5602,7 @@ function BAPage({
               </strong>
               <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
                 Pegawai:{" "}
-                <strong>{emp(employees, selected.employeeId)?.nama}</strong> (
-                {emp(employees, selected.employeeId)?.nip}) · Jenis:{" "}
+                <strong>{docEmpLabel(employees, selected, "Pegawai")}</strong> · Jenis:{" "}
                 <strong>{selected.jenis}</strong>
               </div>
             </div>
@@ -5671,11 +5811,19 @@ function BAPage({
                   color: "var(--foreground)",
                 }}
               >
-                {emp(employees, assignTarget.employeeId)?.nama || "Pegawai"}
+                {docEmpLabel(employees, assignTarget, "Pegawai")}
               </div>
               <div style={{ fontSize: "11.5px", color: "var(--muted)" }}>
-                NIP: {emp(employees, assignTarget.employeeId)?.nip || "—"} ·{" "}
-                {emp(employees, assignTarget.employeeId)?.loker || ""}
+                {(() => {
+                  const emps = docEmps(employees, assignTarget)
+                  if (emps.length === 1) {
+                    return `NIP: ${emps[0].nip} · ${emps[0].loker}`
+                  }
+                  if (emps.length > 1) {
+                    return `${emps.length} pegawai tercantum pada NDE ini`
+                  }
+                  return "Menunggu dilengkapi oleh PIC Drafter"
+                })()}
               </div>
             </div>
             <div>
@@ -5938,9 +6086,11 @@ function BAPage({
                       ? formCustomPicName || "Staf"
                       : formPicName,
                   nde: assignTarget.nde,
-                  employeeName:
-                    emp(employees, assignTarget.employeeId)?.nama || "Pegawai",
-                  nip: emp(employees, assignTarget.employeeId)?.nip,
+                  employeeName: docEmpLabel(employees, assignTarget, "Pegawai"),
+                nip:
+                  docEmps(employees, assignTarget).length === 1
+                    ? docEmps(employees, assignTarget)[0].nip
+                    : undefined,
                   proposedPosition: assignTarget.posisiUsulan,
                   jenis: assignTarget.jenis,
                   catatan: "Catatan instruksi disposisi yang diisi di atas",
@@ -6042,14 +6192,15 @@ function BAPage({
               </Field>
 
               <Field
-                label="Nama Pegawai (Pencarian NIP/Nama)"
-                hint="Wajib dipilih untuk menentukan pegawai yang diajukan"
+                label="Nama Pegawai (Bisa Pilih Lebih dari 1)"
+                hint="Wajib dipilih minimal 1 pegawai. Bisa pilih banyak pegawai sekaligus."
               >
-                <SearchableSelect
-                  value={editEmployeeId}
-                  onChange={setEditEmployeeId}
+                <MultiSearchableSelect
+                  values={editEmployeeIds}
+                  onChange={setEditEmployeeIds}
                   options={employeeOptions}
                   placeholder="Ketik untuk mencari nama atau NIP pegawai..."
+                  onQuickCreate={onQuickAddEmployee}
                 />
               </Field>
 
@@ -6169,6 +6320,7 @@ function RISPage({
   initialFilter,
   log,
   notify,
+  onQuickAddEmployee,
 }: {
   records: RIS[]
   setRecords: (r: RIS[]) => void
@@ -6178,6 +6330,12 @@ function RISPage({
   initialFilter: string
   log: (action: string, target: string, description: string) => void
   notify: (msg: string, type?: "success" | "error" | "info") => void
+  onQuickAddEmployee?: (input: {
+    nama: string
+    nip: string
+    loker: string
+    unit: string
+  }) => string | null
 }) {
   const stageFilter = initialFilter.startsWith("stage:")
     ? initialFilter.split(":")
@@ -6215,7 +6373,9 @@ function RISPage({
   const [correctStageIdx, setCorrectStageIdx] = useState(0)
   const [revisionTargetIdx, setRevisionTargetIdx] = useState(0)
 
-  const [formEmployeeId, setFormEmployeeId] = useState(employees[0]?.id || "")
+  const [formEmployeeIds, setFormEmployeeIds] = useState<string[]>(
+    employees[0]?.id ? [employees[0].id] : [],
+  )
   const [formLinkedBAId, setFormLinkedBAId] = useState("")
   const [formCategory, setFormCategory] = useState("Pengangkatan")
   const [formCustomCategory, setFormCustomCategory] = useState("")
@@ -6231,7 +6391,8 @@ function RISPage({
     if (formLinkedBAId) {
       const linked = ba.find((b) => b.id === formLinkedBAId)
       if (linked) {
-        if (linked.employeeId) setFormEmployeeId(linked.employeeId)
+        const linkedIds = docEmpIds(linked)
+        if (linkedIds.length) setFormEmployeeIds(linkedIds)
         if (linked.jenis) {
           if (
             [
@@ -6258,10 +6419,7 @@ function RISPage({
 
   const filtered = records.filter((r) => {
     const matchesSearch =
-      `${r.nomor} ${r.nde} ${emp(employees, r.employeeId)?.nama} ${emp(
-        employees,
-        r.employeeId,
-      )?.nip}`
+      `${r.nomor} ${r.nde} ${docEmpSearchText(employees, r)}`
         .toLowerCase()
         .includes(search.toLowerCase())
     const cat = getRISCategory(r)
@@ -6295,7 +6453,7 @@ function RISPage({
     ...ba.map((b) => ({
       value: b.id,
       label: `${b.nomor} (${b.nde})`,
-      sublabel: `${emp(employees, b.employeeId)?.nama} · Status: ${b.continuation}`,
+      sublabel: `${docEmpLabel(employees, b, "Belum diisi")} · Status: ${b.continuation}`,
     })),
   ]
 
@@ -6349,7 +6507,8 @@ function RISPage({
       nomor: String(f.get("nomor")),
       nde: String(f.get("nde")),
       baId: formLinkedBAId || undefined,
-      employeeId: formEmployeeId,
+      employeeId: formEmployeeIds[0] || "",
+      employeeIds: formEmployeeIds,
       workflow: w,
       category,
       keputusan,
@@ -6651,7 +6810,7 @@ function RISPage({
             <Button
               icon="plus"
               onClick={() => {
-                setFormEmployeeId(employees[0]?.id || "")
+                setFormEmployeeIds(employees[0]?.id ? [employees[0].id] : [])
                 setFormLinkedBAId("")
                 setFormCategory("Pengangkatan")
                 setFormCustomCategory("")
@@ -6731,8 +6890,35 @@ function RISPage({
                     <small>{r.nde}</small>
                   </td>
                   <td>
-                    <strong>{emp(employees, r.employeeId)?.nama}</strong>
-                    <small>{emp(employees, r.employeeId)?.nip}</small>
+                    {(() => {
+                      const emps = docEmps(employees, r)
+                      if (emps.length === 0) {
+                        return <strong>Belum diisi</strong>
+                      }
+                      return (
+                        <>
+                          <div
+                            style={{
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "5px",
+                            }}
+                          >
+                            <strong>{emps[0].nama}</strong>
+                            {emps.length > 1 && (
+                              <Badge tone="accent">
+                                +{emps.length - 1} lainnya
+                              </Badge>
+                            )}
+                          </div>
+                          <small>
+                            {emps.length === 1
+                              ? emps[0].nip
+                              : `${emps.length} pegawai tercantum`}
+                          </small>
+                        </>
+                      )
+                    })()}
                   </td>
                   <td>
                     <Badge tone={risCategoryTone(getRISCategory(r))}>
@@ -6811,7 +6997,7 @@ function RISPage({
                 )}
               </div>
               <DataValue label="Pegawai">
-                {emp(employees, r.employeeId)?.nama}
+                {docEmpLabel(employees, r, "-")}
               </DataValue>
               <DataValue label="Pihak Menangani">
                 {currentStage(r).pihak}
@@ -7260,19 +7446,77 @@ function RISPage({
               </DataValue>
             </DetailSection>
 
-            <DetailSection title="Informasi Pegawai">
-              <DataValue label="Nama Pegawai">
-                {emp(employees, selected.employeeId)?.nama}
-              </DataValue>
-              <DataValue label="NIP">
-                {emp(employees, selected.employeeId)?.nip}
-              </DataValue>
-              <DataValue label="Loker / Bagian">
-                {emp(employees, selected.employeeId)?.loker}
-              </DataValue>
-              <DataValue label="Unit / Fakultas">
-                {emp(employees, selected.employeeId)?.unit}
-              </DataValue>
+            <DetailSection
+              title={`Informasi Pegawai${
+                docEmps(employees, selected).length > 1
+                  ? ` (${docEmps(employees, selected).length} Orang)`
+                  : ""
+              }`}
+            >
+              {(() => {
+                const emps = docEmps(employees, selected)
+                if (emps.length === 0) {
+                  return <DataValue label="Nama Pegawai">Belum diisi</DataValue>
+                }
+                if (emps.length === 1) {
+                  return (
+                    <>
+                      <DataValue label="Nama Pegawai">{emps[0].nama}</DataValue>
+                      <DataValue label="NIP">{emps[0].nip}</DataValue>
+                      <DataValue label="Loker / Bagian">
+                        {emps[0].loker}
+                      </DataValue>
+                      <DataValue label="Unit / Fakultas">
+                        {emps[0].unit}
+                      </DataValue>
+                    </>
+                  )
+                }
+                return (
+                  <div
+                    style={{
+                      gridColumn: "1 / -1",
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "6px",
+                      maxHeight: "200px",
+                      overflowY: "auto",
+                    }}
+                  >
+                    {emps.map((e, idx) => (
+                      <div
+                        key={e.id}
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "8px",
+                          padding: "7px 10px",
+                          borderRadius: "8px",
+                          background: "var(--warm)",
+                          border: "1px solid var(--border)",
+                          fontSize: "11px",
+                        }}
+                      >
+                        <div>
+                          <strong>
+                            {idx + 1}. {e.nama}
+                          </strong>
+                          <span
+                            style={{
+                              display: "block",
+                              fontSize: "10px",
+                              color: "var(--muted)",
+                            }}
+                          >
+                            NIP: {e.nip} · {e.loker} · {e.unit}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
+              })()}
             </DetailSection>
           </div>
         </Modal>
@@ -7297,12 +7541,16 @@ function RISPage({
               <Field label="Nomor NDE">
                 <Input name="nde" required placeholder="Contoh: NDE/2026/001" />
               </Field>
-              <Field label="Nama Pegawai (Pencarian NIP/Nama)">
-                <SearchableSelect
-                  value={formEmployeeId}
-                  onChange={setFormEmployeeId}
+              <Field
+                label="Nama Pegawai (Bisa Pilih Lebih dari 1)"
+                hint="Cari NIP/nama, bisa pilih banyak pegawai sekaligus"
+              >
+                <MultiSearchableSelect
+                  values={formEmployeeIds}
+                  onChange={setFormEmployeeIds}
                   options={employeeOptions}
-                  placeholder="Pilih pegawai..."
+                  placeholder="Pilih satu atau banyak pegawai..."
+                  onQuickCreate={onQuickAddEmployee}
                 />
               </Field>
               <Field
@@ -7947,7 +8195,7 @@ function RequestPage({
                     )}
                   </div>
                   <DataValue label="Pegawai">
-                    {emp(employees, r.employeeId)?.nama}
+                    {docEmpLabel(employees, r, "Belum diisi")}
                   </DataValue>
                   <DataValue label="Tanggal">{shortDate(r.tanggal)}</DataValue>
                   <Button variant="secondary" onClick={() => setSelected(r)}>
@@ -8974,8 +9222,12 @@ function AdminPage({
             </thead>
             <tbody>
               {filteredEmployees.map((e) => {
-                const baCount = ba.filter((b) => b.employeeId === e.id).length
-                const risCount = ris.filter((r) => r.employeeId === e.id).length
+                const baCount = ba.filter((b) =>
+                  docEmpIds(b).includes(e.id),
+                ).length
+                const risCount = ris.filter((r) =>
+                  docEmpIds(r).includes(e.id),
+                ).length
                 const reqCount = requests.filter(
                   (p) => p.employeeId === e.id,
                 ).length
@@ -9093,11 +9345,11 @@ function AdminPage({
         >
           {/* HERO SUMMARY CARD */}
           {(() => {
-            const empBA = ba.filter(
-              (b) => b.employeeId === selectedRelEmployee.id,
+            const empBA = ba.filter((b) =>
+              docEmpIds(b).includes(selectedRelEmployee.id),
             )
-            const empRIS = ris.filter(
-              (r) => r.employeeId === selectedRelEmployee.id,
+            const empRIS = ris.filter((r) =>
+              docEmpIds(r).includes(selectedRelEmployee.id),
             )
             const empReq = requests.filter(
               (p) => p.employeeId === selectedRelEmployee.id,
@@ -9186,11 +9438,11 @@ function AdminPage({
             <div className="detail-section-title">
               Dokumen Berita Acara (BA)
             </div>
-            {ba.filter((b) => b.employeeId === selectedRelEmployee.id)
+            {ba.filter((b) => docEmpIds(b).includes(selectedRelEmployee.id))
               .length ? (
               <div className="attention-list">
                 {ba
-                  .filter((b) => b.employeeId === selectedRelEmployee.id)
+                  .filter((b) => docEmpIds(b).includes(selectedRelEmployee.id))
                   .map((b) => (
                     <button
                       key={b.id}
@@ -9225,11 +9477,11 @@ function AdminPage({
 
           <div className="detail-section" style={{ marginBottom: 12 }}>
             <div className="detail-section-title">Dokumen RIS/SK</div>
-            {ris.filter((r) => r.employeeId === selectedRelEmployee.id)
+            {ris.filter((r) => docEmpIds(r).includes(selectedRelEmployee.id))
               .length ? (
               <div className="attention-list">
                 {ris
-                  .filter((r) => r.employeeId === selectedRelEmployee.id)
+                  .filter((r) => docEmpIds(r).includes(selectedRelEmployee.id))
                   .map((r) => (
                     <button
                       key={r.id}
@@ -9422,6 +9674,39 @@ export default function App() {
     notify("Anda telah keluar dari sesi.", "info")
   }
 
+  const quickAddEmployee = (input: {
+    nama: string
+    nip: string
+    loker: string
+    unit: string
+  }): string | null => {
+    const cleanNip = input.nip.trim()
+    const cleanNama = input.nama.trim()
+    if (!cleanNip || !cleanNama) return null
+    const existing = employees.find((e) => e.nip === cleanNip)
+    if (existing) {
+      notify(`NIP ${cleanNip} sudah terdaftar (${existing.nama}).`, "info")
+      return existing.id
+    }
+    const created: Employee = {
+      id: crypto.randomUUID(),
+      nama: cleanNama,
+      nip: cleanNip,
+      loker: input.loker.trim() || "Direktorat SDM",
+      unit: input.unit.trim() || "Telkom University",
+    }
+    const next = [created, ...employees]
+    setEmployees(next)
+    syncEmployees(next, created)
+    log(
+      "Menambah Pegawai (Input Cepat)",
+      created.nama,
+      `Menambahkan pegawai baru ${created.nama} (${created.nip}).`,
+    )
+    notify(`Pegawai ${created.nama} ditambahkan ke Data Pegawai.`, "success")
+    return created.id
+  }
+
   const visibleBa = useMemo(() => {
     const isKaurUser =
       sessionUser?.role === "Kaur" || sessionUser?.email?.includes("kaur")
@@ -9466,6 +9751,7 @@ export default function App() {
           initialFilter={filter}
           log={log}
           notify={notify}
+          onQuickAddEmployee={quickAddEmployee}
         />
       )
     }
@@ -9480,6 +9766,7 @@ export default function App() {
           initialFilter={filter}
           log={log}
           notify={notify}
+          onQuickAddEmployee={quickAddEmployee}
         />
       )
     }

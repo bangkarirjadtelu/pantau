@@ -2,15 +2,24 @@ import type { IncomingMessage, ServerResponse } from "node:http"
 import type { PoolClient } from "pg"
 import { getPool, readJsonBody, sendJson } from "./_db.js"
 
+function normalizeEmpIds(item: any): string[] {
+  const arr = Array.isArray(item?.employeeIds) ? item.employeeIds : []
+  const merged = [...arr, ...(item?.employeeId ? [item.employeeId] : [])]
+    .map((id) => String(id || "").trim())
+    .filter(Boolean)
+  return Array.from(new Set(merged))
+}
+
 async function upsertBA(client: PoolClient, item: any) {
+  const empIds = normalizeEmpIds(item)
   await client.query(
     `INSERT INTO public.berita_acara (
       id, nde, nomor, tanggal_disposisi, tanggal_nde, tanggal_eksekusi,
-      tanggal_submit, tanggal_terbit, employee_id, posisi_usulan, tmt,
+      tanggal_submit, tanggal_terbit, employee_id, employee_ids, posisi_usulan, tmt,
       jenis, catatan, continuation, decision_at, decision_note, ris_id,
       pic_name, pic_phone, assigned_by, assigned_at, updated_at
     ) VALUES (
-      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22
+      $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23
     )
     ON CONFLICT (id) DO UPDATE SET
       nde = EXCLUDED.nde,
@@ -21,6 +30,7 @@ async function upsertBA(client: PoolClient, item: any) {
       tanggal_submit = EXCLUDED.tanggal_submit,
       tanggal_terbit = EXCLUDED.tanggal_terbit,
       employee_id = EXCLUDED.employee_id,
+      employee_ids = EXCLUDED.employee_ids,
       posisi_usulan = EXCLUDED.posisi_usulan,
       tmt = EXCLUDED.tmt,
       jenis = EXCLUDED.jenis,
@@ -43,7 +53,8 @@ async function upsertBA(client: PoolClient, item: any) {
       item.tanggalEksekusi || null,
       item.tanggalSubmit || null,
       item.tanggalTerbit || null,
-      item.employeeId || "",
+      empIds[0] || "",
+      JSON.stringify(empIds),
       item.posisiUsulan || "Belum diisi",
       item.tmt || null,
       item.jenis || "Belum diisi",
@@ -87,15 +98,17 @@ async function upsertBA(client: PoolClient, item: any) {
 }
 
 async function upsertRIS(client: PoolClient, item: any) {
+  const empIds = normalizeEmpIds(item)
   await client.query(
     `INSERT INTO public.ris_sk (
-      id, nomor, nde, ba_id, employee_id, workflow, category, keputusan, updated_at
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+      id, nomor, nde, ba_id, employee_id, employee_ids, workflow, category, keputusan, updated_at
+    ) VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10)
     ON CONFLICT (id) DO UPDATE SET
       nomor = EXCLUDED.nomor,
       nde = EXCLUDED.nde,
       ba_id = EXCLUDED.ba_id,
       employee_id = EXCLUDED.employee_id,
+      employee_ids = EXCLUDED.employee_ids,
       workflow = EXCLUDED.workflow,
       category = EXCLUDED.category,
       keputusan = EXCLUDED.keputusan,
@@ -105,7 +118,8 @@ async function upsertRIS(client: PoolClient, item: any) {
       item.nomor,
       item.nde,
       item.baId || null,
-      item.employeeId,
+      empIds[0] || "",
+      JSON.stringify(empIds),
       item.workflow,
       item.category || null,
       item.keputusan,
@@ -167,7 +181,7 @@ export default async function handler(
           ),
           pool.query(
             `SELECT id, nde, nomor, tanggal_disposisi, tanggal_nde, tanggal_eksekusi,
-                    tanggal_submit, tanggal_terbit, employee_id, posisi_usulan, tmt,
+                    tanggal_submit, tanggal_terbit, employee_id, employee_ids, posisi_usulan, tmt,
                     jenis, catatan, continuation, decision_at, decision_note, ris_id,
                     pic_name, pic_phone, assigned_by, assigned_at, updated_at
              FROM public.berita_acara
@@ -179,7 +193,7 @@ export default async function handler(
              ORDER BY step_order ASC, mulai ASC`,
           ),
           pool.query(
-            `SELECT id, nomor, nde, ba_id, employee_id, workflow, category, keputusan, updated_at
+            `SELECT id, nomor, nde, ba_id, employee_id, employee_ids, workflow, category, keputusan, updated_at
              FROM public.ris_sk
              ORDER BY created_at DESC, updated_at DESC`,
           ),
@@ -247,43 +261,57 @@ export default async function handler(
           unit: s.unit || "",
           isActive: s.is_active ?? true,
         })),
-        baList: baRes.rows.map((b) => ({
-          id: b.id,
-          nde: b.nde,
-          nomor: b.nomor,
-          tanggalDisposisi: b.tanggal_disposisi || undefined,
-          tanggalNDE: b.tanggal_nde || undefined,
-          tanggalEksekusi: b.tanggal_eksekusi || undefined,
-          tanggalSubmit: b.tanggal_submit || undefined,
-          tanggalTerbit: b.tanggal_terbit || undefined,
-          employeeId: b.employee_id || "",
-          posisiUsulan: b.posisi_usulan || "Belum diisi",
-          tmt: b.tmt || undefined,
-          jenis: b.jenis || "Belum diisi",
-          catatan: b.catatan || "",
-          continuation: b.continuation,
-          decisionAt: b.decision_at || undefined,
-          decisionNote: b.decision_note || undefined,
-          risId: b.ris_id || undefined,
-          picName: b.pic_name || undefined,
-          picPhone: b.pic_phone || undefined,
-          assignedBy: b.assigned_by || undefined,
-          assignedAt: b.assigned_at || undefined,
-          handling: handlingByBa.get(b.id) || [],
-          updated: b.updated_at,
-        })),
-        risList: risRes.rows.map((r) => ({
-          id: r.id,
-          nomor: r.nomor,
-          nde: r.nde,
-          baId: r.ba_id || undefined,
-          employeeId: r.employee_id,
-          workflow: r.workflow,
-          category: r.category || undefined,
-          keputusan: r.keputusan,
-          stages: stagesByRis.get(r.id) || [],
-          updated: r.updated_at,
-        })),
+        baList: baRes.rows.map((b) => {
+          const empIds = normalizeEmpIds({
+            employeeId: b.employee_id,
+            employeeIds: b.employee_ids,
+          })
+          return {
+            id: b.id,
+            nde: b.nde,
+            nomor: b.nomor,
+            tanggalDisposisi: b.tanggal_disposisi || undefined,
+            tanggalNDE: b.tanggal_nde || undefined,
+            tanggalEksekusi: b.tanggal_eksekusi || undefined,
+            tanggalSubmit: b.tanggal_submit || undefined,
+            tanggalTerbit: b.tanggal_terbit || undefined,
+            employeeId: empIds[0] || "",
+            employeeIds: empIds,
+            posisiUsulan: b.posisi_usulan || "Belum diisi",
+            tmt: b.tmt || undefined,
+            jenis: b.jenis || "Belum diisi",
+            catatan: b.catatan || "",
+            continuation: b.continuation,
+            decisionAt: b.decision_at || undefined,
+            decisionNote: b.decision_note || undefined,
+            risId: b.ris_id || undefined,
+            picName: b.pic_name || undefined,
+            picPhone: b.pic_phone || undefined,
+            assignedBy: b.assigned_by || undefined,
+            assignedAt: b.assigned_at || undefined,
+            handling: handlingByBa.get(b.id) || [],
+            updated: b.updated_at,
+          }
+        }),
+        risList: risRes.rows.map((r) => {
+          const empIds = normalizeEmpIds({
+            employeeId: r.employee_id,
+            employeeIds: r.employee_ids,
+          })
+          return {
+            id: r.id,
+            nomor: r.nomor,
+            nde: r.nde,
+            baId: r.ba_id || undefined,
+            employeeId: empIds[0] || "",
+            employeeIds: empIds,
+            workflow: r.workflow,
+            category: r.category || undefined,
+            keputusan: r.keputusan,
+            stages: stagesByRis.get(r.id) || [],
+            updated: r.updated_at,
+          }
+        }),
         activities: actRes.rows.map((a) => ({
           id: a.id,
           user: a.user_email,

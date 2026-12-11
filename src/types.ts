@@ -53,6 +53,7 @@ export type BA = {
   tanggalSubmit?: string
   tanggalTerbit?: string
   employeeId: string
+  employeeIds?: string[]
   posisiUsulan: string
   tmt?: string
   jenis: string
@@ -117,6 +118,7 @@ export type RIS = {
   nde: string
   baId?: string
   employeeId: string
+  employeeIds?: string[]
   workflow: RISWorkflow
   category?: RISCategory
   keputusan: string

@@ -5690,3 +5690,275 @@ tbody tr:hover {
   color: #ffffff;
 }
 
+/* ============================================================================
+   MULTI-EMPLOYEE SEARCHABLE PICKER & CHIPS
+   ============================================================================ */
+
+.multi-select {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.multi-select-chips-wrap {
+  background: #fdfcf9;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 6px 8px;
+}
+
+.multi-select-chips-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+
+.multi-select-clear-all {
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.multi-select-clear-all:hover {
+  text-decoration: underline;
+}
+
+.multi-select-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 112px;
+  overflow-y: auto;
+}
+
+.multi-select-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px 3px 8px;
+  border-radius: 7px;
+  background: var(--primary-soft);
+  border: 1px solid var(--primary-border);
+  color: var(--text);
+  max-width: 100%;
+}
+
+.multi-select-chip-text {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+}
+
+.multi-select-chip-text strong {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 165px;
+}
+
+.multi-select-chip-text small {
+  font-size: 9.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.multi-select-chip button {
+  border: 0;
+  background: rgba(143, 38, 53, 0.12);
+  color: var(--primary);
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.multi-select-chip button:hover {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.multi-select-popover {
+  position: fixed;
+  z-index: 270;
+  background: var(--surface);
+  border: 1px solid #e7e0d8;
+  border-radius: 12px;
+  box-shadow:
+    0 18px 42px rgba(41, 40, 36, 0.17),
+    0 4px 12px rgba(41, 40, 36, 0.06);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.multi-select-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 10px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--warm);
+  border-bottom: 1px solid var(--divider);
+}
+
+.multi-select-bar-btn {
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.multi-select-bar-btn.muted {
+  color: var(--muted);
+}
+
+.multi-select-bar-done {
+  border: 0;
+  background: var(--primary);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.multi-select-bar-done:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.multi-select-option {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+  font-family: inherit;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.03);
+}
+
+.multi-select-option:hover {
+  background: var(--warm);
+}
+
+.multi-select-option.is-checked {
+  background: rgba(143, 38, 53, 0.06);
+}
+
+.multi-select-box {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  border: 1.5px solid #c9c0b5;
+  background: #ffffff;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.multi-select-box.checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.multi-select-opt-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.multi-select-opt-text strong {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.multi-select-opt-text small {
+  font-size: 9.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.multi-select-quickadd {
+  border-top: 1px solid var(--divider);
+  padding: 6px 8px;
+  background: #fdfcf9;
+}
+
+.multi-select-quickadd-btn {
+  width: 100%;
+  border: 1px dashed var(--primary-border);
+  background: var(--primary-soft);
+  color: var(--primary);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.multi-select-quickadd-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.multi-select-quickadd-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.multi-select-quickadd-grid .input {
+  height: 30px;
+  font-size: 10.5px;
+  padding: 4px 8px;
+}
+
+.multi-select-quickadd-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+

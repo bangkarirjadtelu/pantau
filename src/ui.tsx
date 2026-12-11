@@ -1345,3 +1345,394 @@ export function SearchableSelect({
   )
 }
 
+export function MultiSearchableSelect({
+  values,
+  onChange,
+  options,
+  placeholder = "Cari & pilih satu atau banyak pegawai...",
+  disabled,
+  className = "",
+  onQuickCreate,
+}: {
+  values: string[]
+  onChange: (nextValues: string[]) => void
+  options: SearchOption[]
+  placeholder?: string
+  disabled?: boolean
+  className?: string
+  onQuickCreate?: (input: {
+    nama: string
+    nip: string
+    loker: string
+    unit: string
+  }) => string | null
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const [showAddForm, setShowAddForm] = useState(false)
+  const [newNama, setNewNama] = useState("")
+  const [newNip, setNewNip] = useState("")
+  const [newLoker, setNewLoker] = useState("")
+  const [newUnit, setNewUnit] = useState("")
+  const [pos, setPos] = useState<{
+    top: number
+    left: number
+    width: number
+    ready: boolean
+  }>({ top: 0, left: 0, width: 320, ready: false })
+
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+
+  const selectedSet = useMemo(() => new Set(values), [values])
+  const selectedOptions = useMemo(
+    () =>
+      values
+        .map((v) => options.find((o) => o.value === v))
+        .filter((o): o is SearchOption => Boolean(o)),
+    [values, options],
+  )
+
+  const q = query.trim().toLowerCase()
+  const filtered = useMemo(
+    () =>
+      options.filter(
+        (o) =>
+          o.label.toLowerCase().includes(q) ||
+          (o.sublabel && o.sublabel.toLowerCase().includes(q)),
+      ),
+    [options, q],
+  )
+
+  const updatePos = () => {
+    if (!triggerRef.current) return
+    const rect = triggerRef.current.getBoundingClientRect()
+    const width = Math.max(290, rect.width)
+    const popH = 310
+    const pad = 12
+    const spaceBelow = window.innerHeight - rect.bottom
+    const openUp = spaceBelow < popH && rect.top > popH
+    const top = openUp
+      ? Math.max(pad, rect.top - popH - 6)
+      : Math.min(window.innerHeight - popH - pad, rect.bottom + 6)
+    const left = Math.max(pad, Math.min(rect.left, window.innerWidth - width - pad))
+    setPos({ top, left, width, ready: true })
+  }
+
+  useEffect(() => {
+    if (!open) return
+    updatePos()
+    setTimeout(() => searchRef.current?.focus(), 30)
+    const onResizeOrScroll = () => updatePos()
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (
+        triggerRef.current?.contains(target) ||
+        popoverRef.current?.contains(target)
+      ) {
+        return
+      }
+      setOpen(false)
+      setShowAddForm(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false)
+        setShowAddForm(false)
+      }
+    }
+    window.addEventListener("resize", onResizeOrScroll)
+    window.addEventListener("scroll", onResizeOrScroll, true)
+    document.addEventListener("mousedown", onMouseDown)
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      window.removeEventListener("resize", onResizeOrScroll)
+      window.removeEventListener("scroll", onResizeOrScroll, true)
+      document.removeEventListener("mousedown", onMouseDown)
+      document.removeEventListener("keydown", onKeyDown)
+    }
+  }, [open])
+
+  const toggleVal = (val: string) => {
+    if (selectedSet.has(val)) {
+      onChange(values.filter((v) => v !== val))
+    } else {
+      onChange([...values, val])
+    }
+  }
+
+  const handleSelectFiltered = () => {
+    const next = [...values]
+    for (const opt of filtered) {
+      if (!selectedSet.has(opt.value)) {
+        next.push(opt.value)
+      }
+    }
+    onChange(next)
+  }
+
+  const handleQuickCreateSubmit = () => {
+    if (!onQuickCreate || !newNama.trim() || !newNip.trim()) return
+    const createdId = onQuickCreate({
+      nama: newNama.trim(),
+      nip: newNip.trim(),
+      loker: newLoker.trim() || "Direktorat SDM",
+      unit: newUnit.trim() || "Telkom University",
+    })
+    if (createdId) {
+      if (!selectedSet.has(createdId)) {
+        onChange([...values, createdId])
+      }
+      setNewNama("")
+      setNewNip("")
+      setNewLoker("")
+      setNewUnit("")
+      setShowAddForm(false)
+    }
+  }
+
+  return (
+    <div className={`multi-select ${className}`}>
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        className={`searchable-select-trigger ${open ? "is-open" : ""} ${
+          disabled ? "disabled" : ""
+        }`}
+        onClick={() => !disabled && setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+      >
+        <span className="searchable-select-label">
+          {selectedOptions.length === 0 ? (
+            <span className="placeholder">{placeholder}</span>
+          ) : selectedOptions.length === 1 ? (
+            <span>
+              <strong>{selectedOptions[0].label}</strong>
+              {selectedOptions[0].sublabel && (
+                <small>{selectedOptions[0].sublabel}</small>
+              )}
+            </span>
+          ) : (
+            <span>
+              <strong>{selectedOptions.length} pegawai dipilih</strong>
+              <small>
+                {selectedOptions
+                  .slice(0, 3)
+                  .map((o) => o.label)
+                  .join(", ")}
+                {selectedOptions.length > 3
+                  ? ` +${selectedOptions.length - 3} lainnya`
+                  : ""}
+              </small>
+            </span>
+          )}
+        </span>
+        <span className="searchable-select-arrow">
+          <Icon name="down" size={13} />
+        </span>
+      </button>
+
+      {selectedOptions.length > 0 && (
+        <div className="multi-select-chips-wrap">
+          <div className="multi-select-chips-head">
+            <span>{selectedOptions.length} pegawai tercantum</span>
+            {!disabled && selectedOptions.length > 1 && (
+              <button
+                type="button"
+                className="multi-select-clear-all"
+                onClick={() => onChange([])}
+              >
+                Hapus Semua
+              </button>
+            )}
+          </div>
+          <div className="multi-select-chips">
+            {selectedOptions.map((opt) => (
+              <span key={opt.value} className="multi-select-chip">
+                <span className="multi-select-chip-text">
+                  <strong>{opt.label}</strong>
+                  {opt.sublabel && <small>{opt.sublabel.split(" · ")[0]}</small>}
+                </span>
+                {!disabled && (
+                  <button
+                    type="button"
+                    aria-label={`Hapus ${opt.label}`}
+                    onClick={() => toggleVal(opt.value)}
+                  >
+                    <Icon name="x" size={11} />
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {open &&
+        pos.ready &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            className="multi-select-popover"
+            style={{ top: pos.top, left: pos.left, width: pos.width }}
+            role="listbox"
+            aria-multiselectable="true"
+          >
+            <div className="searchable-select-search">
+              <Icon name="search" size={13} />
+              <input
+                ref={searchRef}
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Cari nama atau NIP pegawai..."
+              />
+              {query && (
+                <button
+                  type="button"
+                  className="clear-btn"
+                  onClick={() => {
+                    setQuery("")
+                    searchRef.current?.focus()
+                  }}
+                >
+                  <Icon name="x" size={12} />
+                </button>
+              )}
+            </div>
+
+            <div className="multi-select-actions-bar">
+              <span>{values.length} dipilih</span>
+              <div style={{ display: "inline-flex", gap: "8px", alignItems: "center" }}>
+                {filtered.length > 0 && (
+                  <button
+                    type="button"
+                    className="multi-select-bar-btn"
+                    onClick={handleSelectFiltered}
+                  >
+                    Pilih Semua ({filtered.length})
+                  </button>
+                )}
+                {values.length > 0 && (
+                  <button
+                    type="button"
+                    className="multi-select-bar-btn muted"
+                    onClick={() => onChange([])}
+                  >
+                    Reset
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="multi-select-bar-done"
+                  onClick={() => {
+                    setOpen(false)
+                    setShowAddForm(false)
+                  }}
+                >
+                  Selesai
+                </button>
+              </div>
+            </div>
+
+            <div className="searchable-select-list" style={{ maxHeight: "190px" }}>
+              {filtered.length > 0 ? (
+                filtered.map((opt) => {
+                  const checked = selectedSet.has(opt.value)
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`multi-select-option ${checked ? "is-checked" : ""}`}
+                      onClick={() => toggleVal(opt.value)}
+                    >
+                      <span className={`multi-select-box ${checked ? "checked" : ""}`}>
+                        {checked && <Icon name="check" size={11} />}
+                      </span>
+                      <span className="multi-select-opt-text">
+                        <strong>{opt.label}</strong>
+                        {opt.sublabel && <small>{opt.sublabel}</small>}
+                      </span>
+                    </button>
+                  )
+                })
+              ) : (
+                <div className="searchable-select-empty">
+                  Pegawai tidak ditemukan.
+                </div>
+              )}
+            </div>
+
+            {onQuickCreate && (
+              <div className="multi-select-quickadd">
+                {!showAddForm ? (
+                  <button
+                    type="button"
+                    className="multi-select-quickadd-btn"
+                    onClick={() => {
+                      setNewNama(query.trim())
+                      setShowAddForm(true)
+                    }}
+                  >
+                    <Icon name="plus" size={12} />
+                    <span>Tambah Pegawai Baru ke Master</span>
+                  </button>
+                ) : (
+                  <div className="multi-select-quickadd-form">
+                    <div className="multi-select-quickadd-grid">
+                      <input
+                        className="input"
+                        placeholder="Nama lengkap *"
+                        value={newNama}
+                        onChange={(e) => setNewNama(e.target.value)}
+                      />
+                      <input
+                        className="input"
+                        placeholder="NIP *"
+                        value={newNip}
+                        onChange={(e) => setNewNip(e.target.value)}
+                      />
+                      <input
+                        className="input"
+                        placeholder="Loker / Bagian"
+                        value={newLoker}
+                        onChange={(e) => setNewLoker(e.target.value)}
+                      />
+                      <input
+                        className="input"
+                        placeholder="Unit / Fakultas"
+                        value={newUnit}
+                        onChange={(e) => setNewUnit(e.target.value)}
+                      />
+                    </div>
+                    <div className="multi-select-quickadd-actions">
+                      <button
+                        type="button"
+                        className="multi-select-bar-btn muted"
+                        onClick={() => setShowAddForm(false)}
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        className="multi-select-bar-done"
+                        disabled={!newNama.trim() || !newNip.trim()}
+                        onClick={handleQuickCreateSubmit}
+                      >
+                        Simpan &amp; Pilih
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>,
+          document.body,
+        )}
+    </div>
+  )
+}
+
