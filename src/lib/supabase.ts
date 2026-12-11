@@ -204,17 +204,21 @@ export async function restoreSession(): Promise<UserProfile | null> {
     stored.fullName = "Aulia Rahma (Mba Aul)"
   }
 
-  // Refresh user profile from Neon Postgres if ID is from app_users
-  if (stored.id && !stored.id.startsWith("local-") && !stored.id.startsWith("user-")) {
+  // Refresh (and auto-upgrade legacy local-* sessions) from Neon Postgres
+  if (stored.id || stored.email) {
     try {
       const res = await fetchWithTimeout(
         "/api/auth",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "session", userId: stored.id }),
+          body: JSON.stringify({
+            action: "session",
+            userId: stored.id,
+            email: stored.email,
+          }),
         },
-        2500,
+        3500,
       )
       if (res.ok) {
         const data = await res.json()
@@ -450,6 +454,7 @@ export async function syncActivities(
 
 export async function updateMyProfile(payload: {
   userId: string
+  email?: string
   fullName: string
   phone?: string
   newPassword?: string
@@ -477,6 +482,7 @@ export async function updateMyProfile(payload: {
 
 export async function fetchManagedUsers(
   actorId: string,
+  actorEmail?: string,
 ): Promise<{ users: UserProfile[]; error: string | null }> {
   try {
     const res = await fetchWithTimeout(
@@ -484,7 +490,7 @@ export async function fetchManagedUsers(
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "listUsers", actorId }),
+        body: JSON.stringify({ action: "listUsers", actorId, actorEmail }),
       },
       7000,
     )
@@ -501,6 +507,7 @@ export async function fetchManagedUsers(
 export async function createManagedUser(
   actorId: string,
   input: {
+    actorEmail?: string
     email: string
     fullName: string
     picShortName?: string
@@ -534,6 +541,7 @@ export async function updateManagedUser(
   actorId: string,
   targetUserId: string,
   input: {
+    actorEmail?: string
     fullName: string
     picShortName?: string
     phone?: string

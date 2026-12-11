@@ -24,11 +24,21 @@ function mapUserRow(row: any) {
   }
 }
 
-async function verifyMasterAdmin(pool: ReturnType<typeof getPool>, actorId: string) {
-  if (!actorId) return false
+async function verifyMasterAdmin(
+  pool: ReturnType<typeof getPool>,
+  actorId: string,
+  actorEmail?: string,
+) {
+  const emailCandidate =
+    String(actorEmail || "").trim().toLowerCase() ||
+    (actorId.startsWith("local-") ? actorId.slice(6).toLowerCase() : "")
+  if (!actorId && !emailCandidate) return false
   const res = await pool.query(
-    `SELECT email, is_active FROM public.app_users WHERE id = $1 LIMIT 1`,
-    [actorId],
+    `SELECT email, is_active
+     FROM public.app_users
+     WHERE id = $1 OR ($2 <> '' AND lower(email) = $2)
+     LIMIT 1`,
+    [actorId || "", emailCandidate],
   )
   const actor = res.rows[0]
   return Boolean(
@@ -53,6 +63,7 @@ export default async function handler(
       password?: string
       userId?: string
       actorId?: string
+      actorEmail?: string
       targetUserId?: string
       fullName?: string
       picShortName?: string
@@ -106,13 +117,19 @@ export default async function handler(
       })
     }
 
-    if (body.action === "session" && body.userId) {
+    if (body.action === "session" && (body.userId || body.email)) {
+      const uid = String(body.userId || "").trim()
+      const emailLookup = String(
+        body.email || (uid.startsWith("local-") ? uid.slice(6) : ""),
+      )
+        .trim()
+        .toLowerCase()
       const result = await pool.query(
         `SELECT id, email, full_name, pic_short_name, phone, role, is_drafter, is_active, created_at
          FROM public.app_users
-         WHERE id = $1
+         WHERE id = $1 OR ($2 <> '' AND lower(email) = $2)
          LIMIT 1`,
-        [String(body.userId)],
+        [uid, emailLookup],
       )
       const row = result.rows[0]
       if (!row || !row.is_active) {
@@ -123,11 +140,16 @@ export default async function handler(
 
     if (body.action === "updateProfile") {
       const userId = String(body.userId || "").trim()
+      const emailLookup = String(
+        body.email || (userId.startsWith("local-") ? userId.slice(6) : ""),
+      )
+        .trim()
+        .toLowerCase()
       const fullName = String(body.fullName || "").trim()
       const phone = String(body.phone || "").trim() || null
       const newPassword = String(body.newPassword || "").trim()
 
-      if (!userId || !fullName) {
+      if ((!userId && !emailLookup) || !fullName) {
         return sendJson(res, 400, { error: "Nama tampilan wajib diisi." })
       }
       if (newPassword && newPassword.length < 6) {
@@ -139,22 +161,22 @@ export default async function handler(
       const result = newPassword
         ? await pool.query(
             `UPDATE public.app_users
-             SET full_name = $2,
-                 phone = COALESCE($3, phone),
-                 password_hash = crypt($4, gen_salt('bf')),
+             SET full_name = $3,
+                 phone = COALESCE($4, phone),
+                 password_hash = crypt($5, gen_salt('bf')),
                  updated_at = now()
-             WHERE id = $1 AND is_active = true
+             WHERE (id = $1 OR ($2 <> '' AND lower(email) = $2)) AND is_active = true
              RETURNING id, email, full_name, pic_short_name, phone, role, is_drafter, is_active, created_at`,
-            [userId, fullName, phone, newPassword],
+            [userId, emailLookup, fullName, phone, newPassword],
           )
         : await pool.query(
             `UPDATE public.app_users
-             SET full_name = $2,
-                 phone = COALESCE($3, phone),
+             SET full_name = $3,
+                 phone = COALESCE($4, phone),
                  updated_at = now()
-             WHERE id = $1 AND is_active = true
+             WHERE (id = $1 OR ($2 <> '' AND lower(email) = $2)) AND is_active = true
              RETURNING id, email, full_name, pic_short_name, phone, role, is_drafter, is_active, created_at`,
-            [userId, fullName, phone],
+            [userId, emailLookup, fullName, phone],
           )
 
       if (!result.rows[0]) {
@@ -164,7 +186,11 @@ export default async function handler(
     }
 
     if (body.action === "listUsers") {
-      const allowed = await verifyMasterAdmin(pool, String(body.actorId || ""))
+      const allowed = await verifyMasterAdmin(
+        pool,
+        String(body.actorId || ""),
+        body.actorEmail,
+      )
       if (!allowed) {
         return sendJson(res, 403, {
           error: "Hanya admin@univ.ac.id yang dapat mengelola daftar akun.",
@@ -182,7 +208,11 @@ export default async function handler(
     }
 
     if (body.action === "createUser") {
-      const allowed = await verifyMasterAdmin(pool, String(body.actorId || ""))
+      const allowed = await verifyMasterAdmin(
+        pool,
+        String(body.actorId || ""),
+        body.actorEmail,
+      )
       if (!allowed) {
         return sendJson(res, 403, {
           error: "Hanya admin@univ.ac.id yang dapat menambah akun baru.",
@@ -236,7 +266,11 @@ export default async function handler(
     }
 
     if (body.action === "updateUser") {
-      const allowed = await verifyMasterAdmin(pool, String(body.actorId || ""))
+      const allowed = await verifyMasterAdmin(
+        pool,
+        String(body.actorId || ""),
+        body.actorEmail,
+      )
       if (!allowed) {
         return sendJson(res, 403, {
           error: "Hanya admin@univ.ac.id yang dapat mengubah akun pengguna.",

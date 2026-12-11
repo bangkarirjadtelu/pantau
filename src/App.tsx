@@ -8436,6 +8436,7 @@ function AccountManagerPage({
   notify: (msg: string, type?: "success" | "error" | "info") => void
 }) {
   const [users, setUsers] = useState<UserProfile[]>([])
+  const [search, setSearch] = useState("")
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null)
@@ -8452,7 +8453,7 @@ function AccountManagerPage({
 
   const loadUsers = async () => {
     setLoading(true)
-    const { users: list, error } = await fetchManagedUsers(actor.id)
+    const { users: list, error } = await fetchManagedUsers(actor.id, actor.email)
     if (error) notify(error, "error")
     setUsers(list)
     setLoading(false)
@@ -8460,7 +8461,18 @@ function AccountManagerPage({
 
   useEffect(() => {
     loadUsers()
-  }, [actor.id])
+  }, [actor.id, actor.email])
+
+  const filteredUsers = users.filter((u) => {
+    const q = search.trim().toLowerCase()
+    if (!q) return true
+    return (
+      u.fullName.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      u.role.toLowerCase().includes(q) ||
+      (u.picShortName || "").toLowerCase().includes(q)
+    )
+  })
 
   const openCreate = () => {
     setEditTarget(null)
@@ -8493,6 +8505,7 @@ function AccountManagerPage({
     setSaving(true)
     if (modalMode === "create") {
       const res = await createManagedUser(actor.id, {
+        actorEmail: actor.email,
         email,
         fullName,
         picShortName,
@@ -8514,6 +8527,7 @@ function AccountManagerPage({
 
     if (modalMode === "edit" && editTarget) {
       const res = await updateManagedUser(actor.id, editTarget.id, {
+        actorEmail: actor.email,
         fullName,
         picShortName,
         phone,
@@ -8527,7 +8541,10 @@ function AccountManagerPage({
         notify(res.error || "Gagal menyimpan perubahan.", "error")
         return
       }
-      if (res.user.id === actor.id) {
+      if (
+        res.user.id === actor.id ||
+        res.user.email.toLowerCase() === actor.email.toLowerCase()
+      ) {
         onActorUpdated(res.user)
       }
       notify(`Akun ${res.user.fullName} berhasil diperbarui.`, "success")
@@ -8538,84 +8555,136 @@ function AccountManagerPage({
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <span className="eyebrow">ADMINISTRASI PENGGUNA</span>
-          <h1>{pageTitles.akun[0]}</h1>
-          <p>{pageTitles.akun[1]}</p>
-        </div>
-        <Button icon="plus" onClick={openCreate}>
-          Tambah Akun Baru
-        </Button>
-      </div>
+      <PageHead
+        page="akun"
+        action={
+          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+            <Button
+              variant="secondary"
+              icon="clock"
+              onClick={loadUsers}
+              disabled={loading}
+            >
+              Muat Ulang
+            </Button>
+            <Button icon="plus" onClick={openCreate}>
+              Tambah Akun Baru
+            </Button>
+          </div>
+        }
+      />
+
+      <Filters
+        search={search}
+        setSearch={setSearch}
+        clear={() => setSearch("")}
+      />
 
       <Card className="table-card">
-        <div className="table-head-bar">
-          <div>
-            <strong>Daftar Akun Terdaftar di Neon Postgres</strong>
-            <span className="muted-inline"> · {users.length} akun</span>
-          </div>
-          <Button variant="ghost" onClick={loadUsers} disabled={loading}>
-            Muat Ulang
-          </Button>
-        </div>
+        <SectionHead
+          title="Daftar Akun Pengguna"
+          subtitle={`${filteredUsers.length} dari ${users.length} akun terdaftar di Neon Postgres`}
+        />
 
         {loading ? (
-          <div style={{ padding: "36px", textAlign: "center" }}>
+          <div style={{ padding: "40px", textAlign: "center" }}>
             <Spinner />
           </div>
-        ) : users.length === 0 ? (
+        ) : filteredUsers.length === 0 ? (
           <Empty
             title="Belum ada data akun"
-            text="Tambahkan akun baru atau periksa koneksi ke Neon Postgres."
+            text="Tambahkan akun anggota baru atau klik Muat Ulang untuk menyegarkan daftar."
           />
         ) : (
-          <div className="table-wrap">
-            <table className="data-table">
+          <div className="table-scroll">
+            <table>
               <thead>
                 <tr>
-                  <th>Nama Tampilan</th>
+                  <th>Pengguna</th>
                   <th>Email Login</th>
-                  <th>Peran</th>
+                  <th>Peran Akses</th>
                   <th>WhatsApp</th>
                   <th>Status</th>
-                  <th style={{ width: "110px" }}>Aksi</th>
+                  <th>Aksi</th>
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => (
-                  <tr key={u.id}>
-                    <td>
-                      <strong>{u.fullName}</strong>
-                      {u.picShortName && (
-                        <small style={{ display: "block", color: "var(--muted)" }}>
-                          Alias PIC: {u.picShortName}
-                        </small>
-                      )}
-                    </td>
-                    <td>{u.email}</td>
-                    <td>
-                      <Badge tone={u.role === "Superadmin" ? "accent" : "info"}>
-                        {u.role}
-                      </Badge>
-                    </td>
-                    <td>{u.phone || "-"}</td>
-                    <td>
-                      <Badge tone={u.isActive !== false ? "success" : "danger"}>
-                        {u.isActive !== false ? "Aktif" : "Nonaktif"}
-                      </Badge>
-                    </td>
-                    <td>
-                      <Button
-                        variant="secondary"
-                        icon="edit"
-                        onClick={() => openEdit(u)}
-                      >
-                        Ubah
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+                {filteredUsers.map((u) => {
+                  const initials = getAvatarInitials(u.fullName)
+                  const isMaster = u.email.toLowerCase() === "admin@univ.ac.id"
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: "10px",
+                          }}
+                        >
+                          <span
+                            className="avatar"
+                            style={{
+                              width: "32px",
+                              height: "32px",
+                              fontSize: "11px",
+                              flexShrink: 0,
+                              background: isMaster
+                                ? "rgba(139, 92, 246, 0.14)"
+                                : u.role === "Superadmin"
+                                  ? "rgba(14, 165, 233, 0.14)"
+                                  : "var(--primary-soft)",
+                              color: isMaster
+                                ? "#7c3aed"
+                                : u.role === "Superadmin"
+                                  ? "#0284c7"
+                                  : "var(--primary)",
+                            }}
+                          >
+                            {initials}
+                          </span>
+                          <div>
+                            <strong>{u.fullName}</strong>
+                            {u.picShortName && (
+                              <small
+                                style={{
+                                  display: "block",
+                                  color: "var(--muted)",
+                                }}
+                              >
+                                Alias PIC: {u.picShortName}
+                              </small>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span style={{ color: "var(--text)" }}>{u.email}</span>
+                      </td>
+                      <td>
+                        <Badge tone={u.role === "Superadmin" ? "accent" : "info"}>
+                          {u.role}
+                        </Badge>
+                      </td>
+                      <td>{u.phone || "-"}</td>
+                      <td>
+                        <Badge tone={u.isActive !== false ? "success" : "danger"}>
+                          {u.isActive !== false ? "Aktif" : "Non-Aktif"}
+                        </Badge>
+                      </td>
+                      <td>
+                        <button
+                          type="button"
+                          className="table-action"
+                          onClick={() => openEdit(u)}
+                        >
+                          <Icon name="edit" />
+                          <span>Ubah</span>
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -9485,6 +9554,7 @@ export default function App() {
     setSavingProfile(true)
     const res = await updateMyProfile({
       userId: sessionUser.id,
+      email: sessionUser.email,
       fullName: profileNameInput,
       phone: profilePhoneInput || undefined,
       newPassword: profilePasswordInput || undefined,
