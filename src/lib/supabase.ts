@@ -1,10 +1,4 @@
-import {
-  baSeed,
-  employees as employeeSeed,
-  requestSeed,
-  risSeed,
-  activitySeed,
-} from "../data"
+import { requestSeed } from "../data"
 import { INITIAL_SOTK_POSITIONS } from "./sotk_data"
 import type {
   Activity,
@@ -115,15 +109,11 @@ function sanitizeBAList(rawBaList: BA[]): BA[] {
     }
 
     if (!sanitizedItem.picName) {
-      const seedMatch = baSeed.find((s) => s.id === item.id)
       return {
         ...sanitizedItem,
-        picName:
-          seedMatch?.picName || (idx % 2 === 0 ? "Mba Aul" : "Mas Wahyu"),
-        picPhone:
-          seedMatch?.picPhone ||
-          (idx % 2 === 0 ? "081234567890" : "089876543210"),
-        assignedBy: seedMatch?.assignedBy || "Kaur Pengembangan Karir",
+        picName: idx % 2 === 0 ? "Mba Aul" : "Mas Wahyu",
+        picPhone: idx % 2 === 0 ? "081234567890" : "089876543210",
+        assignedBy: "Kaur Pengembangan Karir",
       }
     }
     return sanitizedItem
@@ -272,14 +262,19 @@ export async function loadInitialDatasets(): Promise<InitialDatasets> {
       const dbSotk = (db.sotkPositions || []) as SOTKPosition[]
       const dbActivities = (db.activities || []) as Activity[]
 
-      // Auto-migrate existing browser localStorage data (or seed initial data) when Neon DB is fresh/empty
-      if (dbBa.length === 0 && dbRis.length === 0) {
+      // Auto-migrate ONLY real existing browser localStorage data when Neon DB has no BA/RIS yet.
+      // Never upload fake seed data from a fresh browser (e.g. first visit on Vercel),
+      // so real data from another browser/laptop won't be blocked from migrating.
+      const hasLocalData =
+        localBa.length > 0 || localRis.length > 0 || localEmployees.length > 0
+
+      if (dbBa.length === 0 && dbRis.length === 0 && hasLocalData) {
         const bootstrapPayload = {
-          employees: localEmployees.length ? localEmployees : employeeSeed,
+          employees: localEmployees,
           sotkPositions: localSotk.length ? localSotk : INITIAL_SOTK_POSITIONS,
-          baList: localBa.length ? localBa : baSeed,
-          risList: localRis.length ? localRis : risSeed,
-          activities: localActivities.length ? localActivities : activitySeed,
+          baList: localBa,
+          risList: localRis,
+          activities: localActivities,
         }
 
         try {
@@ -316,10 +311,10 @@ export async function loadInitialDatasets(): Promise<InitialDatasets> {
         }
       }
 
-      // If Neon has BA/RIS data, also check if employees table was empty and backfill from local/seed
+      // If Neon has BA/RIS data, backfill employees only if browser actually has local employees
       let finalEmployees = dbEmployees
-      if (finalEmployees.length === 0) {
-        finalEmployees = localEmployees.length ? localEmployees : employeeSeed
+      if (finalEmployees.length === 0 && localEmployees.length > 0) {
+        finalEmployees = localEmployees
         fetchWithTimeout("/api/data", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -351,12 +346,12 @@ export async function loadInitialDatasets(): Promise<InitialDatasets> {
   }
 
   return {
-    employees: localEmployees.length ? localEmployees : employeeSeed,
+    employees: localEmployees,
     sotkPositions: localSotk.length ? localSotk : INITIAL_SOTK_POSITIONS,
-    baList: localBa.length ? localBa : baSeed,
-    risList: localRis.length ? localRis : risSeed,
+    baList: localBa,
+    risList: localRis,
     requests: localRequests,
-    activities: localActivities.length ? localActivities : activitySeed,
+    activities: localActivities,
   }
 }
 

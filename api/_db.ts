@@ -1,11 +1,14 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
-import { Pool } from "pg"
+import pg from "pg"
+
+const { Pool } = pg
+type PoolType = InstanceType<typeof Pool>
 
 const globalForPg = globalThis as typeof globalThis & {
-  __pantauPgPool?: Pool
+  __pantauPgPool?: PoolType
 }
 
-export function getPool(): Pool {
+export function getPool(): PoolType {
   if (!globalForPg.__pantauPgPool) {
     const connectionString = process.env.DATABASE_URL
     if (!connectionString) {

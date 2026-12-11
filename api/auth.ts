@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
-import { getPool, readJsonBody, sendJson } from "./_db"
+import { getPool, readJsonBody, sendJson } from "./_db.js"
 
 export default async function handler(
   req: IncomingMessage & { body?: unknown },

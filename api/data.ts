@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http"
 import type { PoolClient } from "pg"
-import { getPool, readJsonBody, sendJson } from "./_db"
+import { getPool, readJsonBody, sendJson } from "./_db.js"
 
 async function upsertBA(client: PoolClient, item: any) {
   await client.query(
