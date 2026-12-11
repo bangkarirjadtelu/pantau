@@ -292,17 +292,34 @@ export async function loadInitialDatasets(): Promise<InitialDatasets> {
         }).catch(() => {})
       }
 
+      // Recover any local BA edits whose updated timestamp is newer than Neon (e.g. after transient sync failure)
+      const localBaMap = new Map(localBa.map((b) => [b.id, b]))
+      const reconciledBa = await Promise.all(
+        dbBa.map(async (dbItem) => {
+          const localItem = localBaMap.get(dbItem.id)
+          if (
+            localItem &&
+            Date.parse(localItem.updated || "") >
+              Date.parse(dbItem.updated || "")
+          ) {
+            await postSync({ entity: "ba", action: "upsert", item: localItem })
+            return localItem
+          }
+          return dbItem
+        }),
+      )
+
       const finalSotk = dbSotk.length ? dbSotk : INITIAL_SOTK_POSITIONS
       setLocal(STORAGE_KEYS.EMPLOYEES, finalEmployees)
       setLocal(STORAGE_KEYS.SOTK, finalSotk)
-      setLocal(STORAGE_KEYS.BA, dbBa)
+      setLocal(STORAGE_KEYS.BA, reconciledBa)
       setLocal(STORAGE_KEYS.RIS, dbRis)
       setLocal(STORAGE_KEYS.ACTIVITIES, dbActivities)
 
       return {
         employees: finalEmployees,
         sotkPositions: finalSotk,
-        baList: dbBa,
+        baList: reconciledBa,
         risList: dbRis,
         requests: localRequests,
         activities: dbActivities,
