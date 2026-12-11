@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react"
 import { CATEGORIES, WORKFLOW_A, WORKFLOW_B } from "./data"
 import { INITIAL_SOTK_POSITIONS } from "./lib/sotk_data"
 import {
+  createManagedUser,
+  fetchManagedUsers,
   loadInitialDatasets,
   loginUser,
   logoutUser,
@@ -12,6 +14,8 @@ import {
   syncRequests,
   syncRIS,
   syncSOTKPositions,
+  updateManagedUser,
+  updateMyProfile,
 } from "./lib/supabase"
 import {
   DEFAULT_PICS,
@@ -81,6 +85,10 @@ const pageTitles: Record<Page, [string, string]> = {
   referensi: [
     "Data Referensi SOTK",
     "Kelola 63 posisi resmi SOTK dan pembaruan struktur.",
+  ],
+  akun: [
+    "Kelola Akun Pengguna",
+    "Ubah nama, peran, kata sandi, atau tambah akun anggota tim baru.",
   ],
   aktivitas: [
     "Riwayat Aktivitas & Audit Log",
@@ -412,34 +420,42 @@ function Login({ onLogin }: { onLogin: (user: UserProfile) => void }) {
 // APP HEADER
 // ============================================================================
 
+function getAvatarInitials(fullName: string): string {
+  const clean = fullName.replace(/\([^)]*\)/g, "").trim()
+  const parts = clean.split(/\s+/).filter(Boolean)
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
+  }
+  return (clean || fullName || "U").slice(0, 2).toUpperCase()
+}
+
 function AppHeader({
   page,
   setPage,
   user,
+  onEditProfile,
   logout,
 }: {
   page: Page
   setPage: (p: Page) => void
   user: UserProfile
+  onEditProfile: () => void
   logout: () => void
 }) {
   const [mobile, setMobile] = useState(false)
   const [profile, setProfile] = useState(false)
 
+  const isMasterAdmin = user.email.toLowerCase() === "admin@univ.ac.id"
   const isAul =
-    user.email === "admin@univ.ac.id" ||
+    isMasterAdmin ||
     user.fullName.includes("Aulia") ||
     user.fullName.includes("Mba Aul")
   const isWahyu =
     user.email.includes("wahyu") || user.fullName.includes("Wahyu")
 
-  const userAvatar = isAul
-    ? "AR"
-    : isWahyu
-      ? "WP"
-      : user.fullName.slice(0, 2).toUpperCase()
+  const userAvatar = getAvatarInitials(user.fullName)
 
-  const userRoleDisplay = isAul
+  const userRoleDisplay = isMasterAdmin
     ? "Admin Utama / Drafter"
     : isWahyu
       ? "Staf Drafter"
@@ -561,6 +577,15 @@ function AppHeader({
               </div>
             </div>
 
+            <button
+              onClick={() => {
+                setProfile(false)
+                onEditProfile()
+              }}
+            >
+              <Icon name="edit" />
+              Ubah Nama &amp; Profil
+            </button>
             {user.role === "Superadmin" &&
               adminNav.map((n) => (
                 <button
@@ -574,6 +599,17 @@ function AppHeader({
                   {n.label}
                 </button>
               ))}
+            {isMasterAdmin && (
+              <button
+                onClick={() => {
+                  setPage("akun")
+                  setProfile(false)
+                }}
+              >
+                <Icon name="user" />
+                Kelola Akun Pengguna
+              </button>
+            )}
             <button onClick={logout}>
               <Icon name="logout" />
               Keluar Sesi
@@ -621,17 +657,21 @@ function MobileBottomNav({
   page,
   setPage,
   user,
+  onEditProfile,
   logout,
 }: {
   page: Page
   setPage: (p: Page) => void
   user: UserProfile
+  onEditProfile: () => void
   logout: () => void
 }) {
   const [sheetOpen, setSheetOpen] = useState(false)
+  const isMasterAdmin = user.email.toLowerCase() === "admin@univ.ac.id"
   const isMasterActive = [
     "pegawai",
     "referensi",
+    "akun",
   ].includes(page)
 
   const items: { id: Page label: string icon: string }[] = [
@@ -711,6 +751,42 @@ function MobileBottomNav({
             </div>
 
             <div className="bottom-sheet-body">
+              <button
+                type="button"
+                className="bottom-sheet-item"
+                onClick={() => {
+                  setSheetOpen(false)
+                  onEditProfile()
+                }}
+              >
+                <span className="bottom-sheet-item-icon">
+                  <Icon name="edit" size={18} />
+                </span>
+                <div className="bottom-sheet-item-text">
+                  <strong>Ubah Nama &amp; Profil</strong>
+                  <small>Ganti nama tampilan, WA, atau kata sandi</small>
+                </div>
+                <Icon name="chevron" size={14} />
+              </button>
+              {isMasterAdmin && (
+                <button
+                  type="button"
+                  className={`bottom-sheet-item ${page === "akun" ? "active" : ""}`}
+                  onClick={() => {
+                    setPage("akun")
+                    setSheetOpen(false)
+                  }}
+                >
+                  <span className="bottom-sheet-item-icon">
+                    <Icon name="user" size={18} />
+                  </span>
+                  <div className="bottom-sheet-item-text">
+                    <strong>Kelola Akun Pengguna</strong>
+                    <small>Tambah anggota atau ubah akun tim</small>
+                  </div>
+                  <Icon name="chevron" size={14} />
+                </button>
+              )}
               {user.role === "Superadmin" && (
                 <>
                   <div className="bottom-sheet-subtitle">
@@ -8347,6 +8423,315 @@ function RequestPage({
 }
 
 // ============================================================================
+// KELOLA AKUN PENGGUNA (KHUSUS admin@univ.ac.id)
+// ============================================================================
+
+function AccountManagerPage({
+  actor,
+  onActorUpdated,
+  notify,
+}: {
+  actor: UserProfile
+  onActorUpdated: (u: UserProfile) => void
+  notify: (msg: string, type?: "success" | "error" | "info") => void
+}) {
+  const [users, setUsers] = useState<UserProfile[]>([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [modalMode, setModalMode] = useState<"create" | "edit" | null>(null)
+  const [editTarget, setEditTarget] = useState<UserProfile | null>(null)
+
+  const [email, setEmail] = useState("")
+  const [fullName, setFullName] = useState("")
+  const [picShortName, setPicShortName] = useState("")
+  const [phone, setPhone] = useState("")
+  const [role, setRole] = useState<Role>("Superadmin")
+  const [isDrafter, setIsDrafter] = useState(true)
+  const [isActive, setIsActive] = useState(true)
+  const [password, setPassword] = useState("")
+
+  const loadUsers = async () => {
+    setLoading(true)
+    const { users: list, error } = await fetchManagedUsers(actor.id)
+    if (error) notify(error, "error")
+    setUsers(list)
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    loadUsers()
+  }, [actor.id])
+
+  const openCreate = () => {
+    setEditTarget(null)
+    setEmail("")
+    setFullName("")
+    setPicShortName("")
+    setPhone("")
+    setRole("Superadmin")
+    setIsDrafter(true)
+    setIsActive(true)
+    setPassword("")
+    setModalMode("create")
+  }
+
+  const openEdit = (u: UserProfile) => {
+    setEditTarget(u)
+    setEmail(u.email)
+    setFullName(u.fullName)
+    setPicShortName(u.picShortName || "")
+    setPhone(u.phone || "")
+    setRole(u.role)
+    setIsDrafter(Boolean(u.isDrafter))
+    setIsActive(u.isActive !== false)
+    setPassword("")
+    setModalMode("edit")
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    if (modalMode === "create") {
+      const res = await createManagedUser(actor.id, {
+        email,
+        fullName,
+        picShortName,
+        phone,
+        role,
+        password,
+        isDrafter,
+      })
+      setSaving(false)
+      if (res.error || !res.user) {
+        notify(res.error || "Gagal menambah akun.", "error")
+        return
+      }
+      notify(`Akun ${res.user.fullName} berhasil ditambahkan.`, "success")
+      setModalMode(null)
+      loadUsers()
+      return
+    }
+
+    if (modalMode === "edit" && editTarget) {
+      const res = await updateManagedUser(actor.id, editTarget.id, {
+        fullName,
+        picShortName,
+        phone,
+        role,
+        isDrafter,
+        isActive,
+        newPassword: password || undefined,
+      })
+      setSaving(false)
+      if (res.error || !res.user) {
+        notify(res.error || "Gagal menyimpan perubahan.", "error")
+        return
+      }
+      if (res.user.id === actor.id) {
+        onActorUpdated(res.user)
+      }
+      notify(`Akun ${res.user.fullName} berhasil diperbarui.`, "success")
+      setModalMode(null)
+      loadUsers()
+    }
+  }
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <span className="eyebrow">ADMINISTRASI PENGGUNA</span>
+          <h1>{pageTitles.akun[0]}</h1>
+          <p>{pageTitles.akun[1]}</p>
+        </div>
+        <Button icon="plus" onClick={openCreate}>
+          Tambah Akun Baru
+        </Button>
+      </div>
+
+      <Card className="table-card">
+        <div className="table-head-bar">
+          <div>
+            <strong>Daftar Akun Terdaftar di Neon Postgres</strong>
+            <span className="muted-inline"> · {users.length} akun</span>
+          </div>
+          <Button variant="ghost" onClick={loadUsers} disabled={loading}>
+            Muat Ulang
+          </Button>
+        </div>
+
+        {loading ? (
+          <div style={{ padding: "36px", textAlign: "center" }}>
+            <Spinner />
+          </div>
+        ) : users.length === 0 ? (
+          <Empty
+            title="Belum ada data akun"
+            text="Tambahkan akun baru atau periksa koneksi ke Neon Postgres."
+          />
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>Nama Tampilan</th>
+                  <th>Email Login</th>
+                  <th>Peran</th>
+                  <th>WhatsApp</th>
+                  <th>Status</th>
+                  <th style={{ width: "110px" }}>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((u) => (
+                  <tr key={u.id}>
+                    <td>
+                      <strong>{u.fullName}</strong>
+                      {u.picShortName && (
+                        <small style={{ display: "block", color: "var(--muted)" }}>
+                          Alias PIC: {u.picShortName}
+                        </small>
+                      )}
+                    </td>
+                    <td>{u.email}</td>
+                    <td>
+                      <Badge tone={u.role === "Superadmin" ? "accent" : "info"}>
+                        {u.role}
+                      </Badge>
+                    </td>
+                    <td>{u.phone || "-"}</td>
+                    <td>
+                      <Badge tone={u.isActive !== false ? "success" : "danger"}>
+                        {u.isActive !== false ? "Aktif" : "Nonaktif"}
+                      </Badge>
+                    </td>
+                    <td>
+                      <Button
+                        variant="secondary"
+                        icon="edit"
+                        onClick={() => openEdit(u)}
+                      >
+                        Ubah
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {modalMode && (
+        <Modal
+          title={
+            modalMode === "create"
+              ? "Tambah Akun Anggota Baru"
+              : `Ubah Akun · ${editTarget?.email}`
+          }
+          onClose={() => setModalMode(null)}
+        >
+          <form className="form-stack" onSubmit={handleSubmit}>
+            {modalMode === "create" && (
+              <Field label="Email Login" hint="Contoh: staf@univ.ac.id">
+                <Input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nama@univ.ac.id"
+                />
+              </Field>
+            )}
+            <Field label="Nama Tampilan">
+              <Input
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Contoh: Wiwin Ratna"
+              />
+            </Field>
+            <div className="form-grid">
+              <Field label="Nama Panggilan / PIC (Opsional)">
+                <Input
+                  value={picShortName}
+                  onChange={(e) => setPicShortName(e.target.value)}
+                  placeholder="Contoh: Mba Wiwin"
+                />
+              </Field>
+              <Field label="Nomor WhatsApp (Opsional)">
+                <Input
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="0812..."
+                />
+              </Field>
+            </div>
+            <div className="form-grid">
+              <Field label="Peran Akses">
+                <Select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as Role)}
+                >
+                  <option value="Superadmin">Superadmin (Admin/Drafter)</option>
+                  <option value="Kaur">Kaur</option>
+                  <option value="Kabag">Kabag</option>
+                  <option value="Direktur Karir dan Pengembangan Alumni">
+                    Direktur Karir dan Pengembangan Alumni
+                  </option>
+                </Select>
+              </Field>
+              <Field
+                label={
+                  modalMode === "create"
+                    ? "Kata Sandi Awal"
+                    : "Kata Sandi Baru (Opsional)"
+                }
+                hint={
+                  modalMode === "edit"
+                    ? "Kosongkan jika tidak ingin mengganti sandi"
+                    : "Minimal 6 karakter"
+                }
+              >
+                <Input
+                  type="password"
+                  required={modalMode === "create"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={modalMode === "edit" ? "••••••••" : "Min. 6 karakter"}
+                />
+              </Field>
+            </div>
+            {modalMode === "edit" && editTarget?.email !== "admin@univ.ac.id" && (
+              <label
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  fontSize: "12px",
+                  cursor: "pointer",
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={isActive}
+                  onChange={(e) => setIsActive(e.target.checked)}
+                />
+                <span>Akun aktif (dapat masuk ke sistem)</span>
+              </label>
+            )}
+            <FormActions
+              close={() => setModalMode(null)}
+              submitLabel={saving ? "Menyimpan..." : "Simpan Akun"}
+            />
+          </form>
+        </Modal>
+      )}
+    </>
+  )
+}
+
+// ============================================================================
 // ADMIN: PEGAWAI, REFERENSI SOTK, AUDIT LOG & PENGATURAN
 // ============================================================================
 
@@ -9079,6 +9464,41 @@ export default function App() {
   const [sotkPositions, setSotkPositions] = useState<SOTKPosition[]>([])
   const [activities, setActivities] = useState<Activity[]>([])
 
+  // Profile edit modal (Ubah Nama & Profil sendiri)
+  const [profileModal, setProfileModal] = useState(false)
+  const [profileNameInput, setProfileNameInput] = useState("")
+  const [profilePhoneInput, setProfilePhoneInput] = useState("")
+  const [profilePasswordInput, setProfilePasswordInput] = useState("")
+  const [savingProfile, setSavingProfile] = useState(false)
+
+  const openProfileModal = () => {
+    if (!sessionUser) return
+    setProfileNameInput(sessionUser.fullName)
+    setProfilePhoneInput(sessionUser.phone || "")
+    setProfilePasswordInput("")
+    setProfileModal(true)
+  }
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!sessionUser) return
+    setSavingProfile(true)
+    const res = await updateMyProfile({
+      userId: sessionUser.id,
+      fullName: profileNameInput,
+      phone: profilePhoneInput || undefined,
+      newPassword: profilePasswordInput || undefined,
+    })
+    setSavingProfile(false)
+    if (res.error || !res.user) {
+      notify(res.error || "Gagal menyimpan profil.", "error")
+      return
+    }
+    setSessionUser(res.user)
+    setProfileModal(false)
+    notify("Nama dan profil berhasil diperbarui.", "success")
+  }
+
   // Toast notification
   const [toast, setToast] = useState<{
     msg: string
@@ -9237,6 +9657,16 @@ export default function App() {
       )
     }
 
+    if (page === "akun" && sessionUser.email.toLowerCase() === "admin@univ.ac.id") {
+      return (
+        <AccountManagerPage
+          actor={sessionUser}
+          onActorUpdated={(updated) => setSessionUser(updated)}
+          notify={notify}
+        />
+      )
+    }
+
     return (
       <AdminPage
         page={page}
@@ -9313,6 +9743,7 @@ export default function App() {
         page={page}
         setPage={go}
         user={sessionUser}
+        onEditProfile={openProfileModal}
         logout={handleLogout}
       />
       <main className="main-content">{content}</main>
@@ -9322,8 +9753,55 @@ export default function App() {
         page={page}
         setPage={go}
         user={sessionUser}
+        onEditProfile={openProfileModal}
         logout={handleLogout}
       />
+
+      {profileModal && (
+        <Modal
+          title="Ubah Nama &amp; Profil Akun"
+          onClose={() => setProfileModal(false)}
+        >
+          <form className="form-stack" onSubmit={handleSaveProfile}>
+            <Field label="Email Akun">
+              <Input value={sessionUser.email} disabled />
+            </Field>
+            <Field
+              label="Nama Tampilan"
+              hint="Nama ini muncul di pojok kanan atas dan riwayat penugasan."
+            >
+              <Input
+                required
+                value={profileNameInput}
+                onChange={(e) => setProfileNameInput(e.target.value)}
+                placeholder="Contoh: Wiwin Ratna"
+              />
+            </Field>
+            <Field label="Nomor WhatsApp (Opsional)">
+              <Input
+                value={profilePhoneInput}
+                onChange={(e) => setProfilePhoneInput(e.target.value)}
+                placeholder="0812..."
+              />
+            </Field>
+            <Field
+              label="Kata Sandi Baru (Opsional)"
+              hint="Kosongkan jika tidak ingin mengganti kata sandi."
+            >
+              <Input
+                type="password"
+                value={profilePasswordInput}
+                onChange={(e) => setProfilePasswordInput(e.target.value)}
+                placeholder="••••••••"
+              />
+            </Field>
+            <FormActions
+              close={() => setProfileModal(false)}
+              submitLabel={savingProfile ? "Menyimpan..." : "Simpan Perubahan"}
+            />
+          </form>
+        </Modal>
+      )}
 
       {/* Toast notifications container */}
       <div className="toast-region" aria-live="polite">

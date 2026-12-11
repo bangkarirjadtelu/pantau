@@ -1,12 +1,17 @@
 export type Role = "Superadmin" | "Kaur" | "Kabag" | "Direktur Karir dan Pengembangan Alumni"
 
-export type Page = "ringkasan" | "ba" | "ris" | "pengajuan" | "pegawai" | "referensi" | "aktivitas" | "pengaturan"
+export type Page = "ringkasan" | "ba" | "ris" | "pengajuan" | "pegawai" | "referensi" | "akun" | "aktivitas" | "pengaturan"
 
 export type UserProfile = {
   id: string
   email: string
   fullName: string
   role: Role
+  picShortName?: string
+  phone?: string
+  isDrafter?: boolean
+  isActive?: boolean
+  createdAt?: string
 }
 
 export type Employee = {

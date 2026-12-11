@@ -200,7 +200,7 @@ export async function restoreSession(): Promise<UserProfile | null> {
   const stored = getLocal<UserProfile | null>(STORAGE_KEYS.SESSION, null)
   if (!stored) return null
 
-  if (stored.email === "admin@univ.ac.id" || stored.fullName === "Administrator Utama") {
+  if (!stored.fullName || stored.fullName === "Administrator Utama") {
     stored.fullName = "Aulia Rahma (Mba Aul)"
   }
 
@@ -445,5 +445,125 @@ export async function syncActivities(
       action: "upsert",
       item: newActivity,
     })
+  }
+}
+
+export async function updateMyProfile(payload: {
+  userId: string
+  fullName: string
+  phone?: string
+  newPassword?: string
+}): Promise<{ user: UserProfile | null; error: string | null }> {
+  try {
+    const res = await fetchWithTimeout(
+      "/api/auth",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "updateProfile", ...payload }),
+      },
+      7000,
+    )
+    const data = await res.json()
+    if (!res.ok || !data.user) {
+      return { user: null, error: data.error || "Gagal memperbarui profil." }
+    }
+    setLocal(STORAGE_KEYS.SESSION, data.user)
+    return { user: data.user, error: null }
+  } catch {
+    return { user: null, error: "Gagal terhubung ke server Neon." }
+  }
+}
+
+export async function fetchManagedUsers(
+  actorId: string,
+): Promise<{ users: UserProfile[]; error: string | null }> {
+  try {
+    const res = await fetchWithTimeout(
+      "/api/auth",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "listUsers", actorId }),
+      },
+      7000,
+    )
+    const data = await res.json()
+    if (!res.ok) {
+      return { users: [], error: data.error || "Gagal memuat daftar akun." }
+    }
+    return { users: data.users || [], error: null }
+  } catch {
+    return { users: [], error: "Gagal terhubung ke server Neon." }
+  }
+}
+
+export async function createManagedUser(
+  actorId: string,
+  input: {
+    email: string
+    fullName: string
+    picShortName?: string
+    phone?: string
+    role: Role
+    password: string
+    isDrafter?: boolean
+  },
+): Promise<{ user: UserProfile | null; error: string | null }> {
+  try {
+    const res = await fetchWithTimeout(
+      "/api/auth",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "createUser", actorId, ...input }),
+      },
+      7000,
+    )
+    const data = await res.json()
+    if (!res.ok || !data.user) {
+      return { user: null, error: data.error || "Gagal menambah akun baru." }
+    }
+    return { user: data.user, error: null }
+  } catch {
+    return { user: null, error: "Gagal terhubung ke server Neon." }
+  }
+}
+
+export async function updateManagedUser(
+  actorId: string,
+  targetUserId: string,
+  input: {
+    fullName: string
+    picShortName?: string
+    phone?: string
+    role: Role
+    isDrafter: boolean
+    isActive: boolean
+    newPassword?: string
+  },
+): Promise<{ user: UserProfile | null; error: string | null }> {
+  try {
+    const res = await fetchWithTimeout(
+      "/api/auth",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "updateUser",
+          actorId,
+          targetUserId,
+          ...input,
+        }),
+      },
+      7000,
+    )
+    const data = await res.json()
+    if (!res.ok || !data.user) {
+      return { user: null, error: data.error || "Gagal memperbarui akun." }
+    }
+    return { user: data.user, error: null }
+  } catch {
+    return { user: null, error: "Gagal terhubung ke server Neon." }
   }
 }
