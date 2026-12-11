@@ -1,0 +1,10 @@
+{
+  "description": "Manage and monitor confidential administrative documents with ease, enabling authorized users to track BA, RIS/SK, and additional requests efficiently.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
