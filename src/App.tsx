@@ -3559,218 +3559,63 @@ function BAPage({
 
       {/* TAB PEMISAHAN TUGAS PIC (HANYA UNTUK KAUR / PIMPINAN, BUKAN DRAFTER) */}
       {!isDrafter && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "8px",
-            marginBottom: "12px",
-            flexWrap: "wrap",
-          }}
-        >
-          <span
-            style={{
-              fontSize: "12px",
-              fontWeight: 600,
-              color: "var(--muted)",
-              marginRight: "4px",
-            }}
-          >
-            Tugas PIC Drafter:
+        <div className="pic-filter-bar">
+          <span className="pic-filter-label">
+            <Icon name="user" size={13} />
+            <span>Tugas PIC Drafter</span>
           </span>
 
-          <button
-            type="button"
-            onClick={() => setPicFilter("Mba Aul")}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "7px",
-              padding: "6px 14px",
-              borderRadius: "20px",
-              fontSize: "12px",
-              fontWeight: picFilter === "Mba Aul" ? 700 : 500,
-              cursor: "pointer",
-              border:
-                picFilter === "Mba Aul"
-                  ? "2px solid #7c3aed"
-                  : "1px solid var(--border)",
-              background:
-                picFilter === "Mba Aul"
-                  ? "rgba(124, 58, 237, 0.12)"
-                  : "var(--surface)",
-              color: picFilter === "Mba Aul" ? "#7c3aed" : "var(--foreground)",
-              transition: "all 0.15s ease",
-            }}
-          >
-            <span
-              style={{
-                width: "20px",
-                height: "20px",
-                borderRadius: "50%",
-                background: "#7c3aed",
-                color: "#fff",
-                display: "grid",
-                placeItems: "center",
-                fontSize: "9px",
-                fontWeight: 700,
-              }}
-            >
-              AR
-            </span>
-            <span>Tugas Mba Aul</span>
-            <span
-              style={{
-                background:
-                  picFilter === "Mba Aul" ? "#7c3aed" : "var(--surface-hover)",
-                color: picFilter === "Mba Aul" ? "#fff" : "var(--muted)",
-                fontSize: "10.5px",
-                padding: "1px 6px",
-                borderRadius: "10px",
-                fontWeight: 700,
-              }}
-            >
-              {countAul}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setPicFilter("Mas Wahyu")}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "7px",
-              padding: "6px 14px",
-              borderRadius: "20px",
-              fontSize: "12px",
-              fontWeight: picFilter === "Mas Wahyu" ? 700 : 500,
-              cursor: "pointer",
-              border:
-                picFilter === "Mas Wahyu"
-                  ? "2px solid #0284c7"
-                  : "1px solid var(--border)",
-              background:
-                picFilter === "Mas Wahyu"
-                  ? "rgba(2, 132, 199, 0.12)"
-                  : "var(--surface)",
-              color: picFilter === "Mas Wahyu" ? "#0284c7" : "var(--foreground)",
-              transition: "all 0.15s ease",
-            }}
-          >
-            <span
-              style={{
-                width: "20px",
-                height: "20px",
-                borderRadius: "50%",
-                background: "#0284c7",
-                color: "#fff",
-                display: "grid",
-                placeItems: "center",
-                fontSize: "9px",
-                fontWeight: 700,
-              }}
-            >
-              WP
-            </span>
-            <span>Tugas Mas Wahyu</span>
-            <span
-              style={{
-                background:
-                  picFilter === "Mas Wahyu" ? "#0284c7" : "var(--surface-hover)",
-                color: picFilter === "Mas Wahyu" ? "#fff" : "var(--muted)",
-                fontSize: "10.5px",
-                padding: "1px 6px",
-                borderRadius: "10px",
-                fontWeight: 700,
-              }}
-            >
-              {countWahyu}
-            </span>
-          </button>
-
-          {countUnassigned > 0 && (
+          <div className="pic-tab-group">
             <button
               type="button"
-              onClick={() => setPicFilter("unassigned")}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                padding: "6px 12px",
-                borderRadius: "20px",
-                fontSize: "12px",
-                fontWeight: picFilter === "unassigned" ? 700 : 500,
-                cursor: "pointer",
-                border:
-                  picFilter === "unassigned"
-                    ? "2px solid #d97706"
-                    : "1px solid var(--border)",
-                background:
-                  picFilter === "unassigned"
-                    ? "rgba(217, 119, 6, 0.12)"
-                    : "var(--surface)",
-                color:
-                  picFilter === "unassigned" ? "#d97706" : "var(--foreground)",
-                transition: "all 0.15s ease",
-              }}
+              className={`pic-tab ${picFilter === "" ? "active" : ""}`}
+              onClick={() => setPicFilter("")}
             >
-              <span>⚠️ Belum Ada PIC</span>
-              <span
-                style={{
-                  background:
-                    picFilter === "unassigned" ? "#d97706" : "var(--surface-hover)",
-                  color: picFilter === "unassigned" ? "#fff" : "var(--muted)",
-                  fontSize: "10.5px",
-                  padding: "1px 6px",
-                  borderRadius: "10px",
-                  fontWeight: 700,
-                }}
-              >
-                {countUnassigned}
-              </span>
+              <span>Semua Berkas</span>
+              <span className="pic-tab-count">{records.length}</span>
             </button>
-          )}
 
-          <button
-            type="button"
-            onClick={() => setPicFilter("")}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "6px",
-              padding: "6px 12px",
-              borderRadius: "20px",
-              fontSize: "12px",
-              fontWeight: picFilter === "" ? 700 : 500,
-              cursor: "pointer",
-              border:
-                picFilter === ""
-                  ? "2px solid var(--primary)"
-                  : "1px solid var(--border)",
-              background:
-                picFilter === ""
-                  ? "rgba(143, 38, 53, 0.1)"
-                  : "var(--surface)",
-              color: picFilter === "" ? "var(--primary)" : "var(--foreground)",
-              transition: "all 0.15s ease",
-            }}
-          >
-            <span>📋 Semua Berkas</span>
-            <span
-              style={{
-                background:
-                  picFilter === "" ? "var(--primary)" : "var(--surface-hover)",
-                color: picFilter === "" ? "#fff" : "var(--muted)",
-                fontSize: "10.5px",
-                padding: "1px 6px",
-                borderRadius: "10px",
-                fontWeight: 700,
-              }}
+            <button
+              type="button"
+              className={`pic-tab ${picFilter === "Mba Aul" ? "active-aul" : ""}`}
+              onClick={() => setPicFilter("Mba Aul")}
             >
-              {records.length}
-            </span>
-          </button>
+              <span
+                className="pic-tab-avatar"
+                style={{ background: "#7c3aed" }}
+              >
+                AR
+              </span>
+              <span>Mba Aul</span>
+              <span className="pic-tab-count">{countAul}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`pic-tab ${picFilter === "Mas Wahyu" ? "active-wahyu" : ""}`}
+              onClick={() => setPicFilter("Mas Wahyu")}
+            >
+              <span
+                className="pic-tab-avatar"
+                style={{ background: "#0284c7" }}
+              >
+                WP
+              </span>
+              <span>Mas Wahyu</span>
+              <span className="pic-tab-count">{countWahyu}</span>
+            </button>
+
+            {countUnassigned > 0 && (
+              <button
+                type="button"
+                className={`pic-tab ${picFilter === "unassigned" ? "active-warn" : ""}`}
+                onClick={() => setPicFilter("unassigned")}
+              >
+                <span>Belum Ada PIC</span>
+                <span className="pic-tab-count">{countUnassigned}</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -3785,21 +3630,6 @@ function BAPage({
           if (!isDrafter) setPicFilter("")
         }}
       >
-        {!isDrafter && (
-          <Select
-            value={picFilter}
-            onChange={(e) => setPicFilter(e.target.value)}
-          >
-            <option value="">Semua Petugas PIC ({records.length})</option>
-            <option value="Mba Aul">
-              Tugas Mba Aul ({countAul})
-            </option>
-            <option value="Mas Wahyu">
-              Tugas Mas Wahyu ({countWahyu})
-            </option>
-            <option value="unassigned">Belum Ada PIC ({countUnassigned})</option>
-          </Select>
-        )}
         <Select
           value={jenisFilter}
           onChange={(e) => setJenisFilter(e.target.value)}
@@ -4249,10 +4079,19 @@ function BAPage({
               ))}
             </div>
           </>
+        ) : records.length === 0 ? (
+          <Empty
+            title="Belum ada berkas Berita Acara"
+            text={
+              isAdmin || user?.role === "Kaur"
+                ? "Klik '+ Tambah BA / Disposisi NDE' di kanan atas untuk mulai mencatat berkas baru."
+                : "Belum ada berkas Berita Acara yang tercatat pada sistem."
+            }
+          />
         ) : (
           <Empty
-            title="Tidak ada hasil"
-            text="Ubah kata kunci pencarian atau sesuaikan filter."
+            title="Tidak ada berkas yang cocok"
+            text="Ubah kata kunci pencarian, tab PIC, atau klik Hapus Filter."
           />
         )}
       </Card>
