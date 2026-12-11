@@ -2884,7 +2884,7 @@ p {
 }
 
 .search-wrap {
-  min-width: 280px;
+  min-width: 220px;
   flex: 1;
   position: relative;
 }
@@ -2903,7 +2903,7 @@ p {
 }
 
 .filters>.input {
-  max-width: 225px;
+  max-width: 185px;
 }
 
 .field {

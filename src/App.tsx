@@ -3557,68 +3557,6 @@ function BAPage({
         }
       />
 
-      {/* TAB PEMISAHAN TUGAS PIC (HANYA UNTUK KAUR / PIMPINAN, BUKAN DRAFTER) */}
-      {!isDrafter && (
-        <div className="pic-filter-bar">
-          <span className="pic-filter-label">
-            <Icon name="user" size={13} />
-            <span>Tugas PIC Drafter</span>
-          </span>
-
-          <div className="pic-tab-group">
-            <button
-              type="button"
-              className={`pic-tab ${picFilter === "" ? "active" : ""}`}
-              onClick={() => setPicFilter("")}
-            >
-              <span>Semua Berkas</span>
-              <span className="pic-tab-count">{records.length}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`pic-tab ${picFilter === "Mba Aul" ? "active-aul" : ""}`}
-              onClick={() => setPicFilter("Mba Aul")}
-            >
-              <span
-                className="pic-tab-avatar"
-                style={{ background: "#7c3aed" }}
-              >
-                AR
-              </span>
-              <span>Mba Aul</span>
-              <span className="pic-tab-count">{countAul}</span>
-            </button>
-
-            <button
-              type="button"
-              className={`pic-tab ${picFilter === "Mas Wahyu" ? "active-wahyu" : ""}`}
-              onClick={() => setPicFilter("Mas Wahyu")}
-            >
-              <span
-                className="pic-tab-avatar"
-                style={{ background: "#0284c7" }}
-              >
-                WP
-              </span>
-              <span>Mas Wahyu</span>
-              <span className="pic-tab-count">{countWahyu}</span>
-            </button>
-
-            {countUnassigned > 0 && (
-              <button
-                type="button"
-                className={`pic-tab ${picFilter === "unassigned" ? "active-warn" : ""}`}
-                onClick={() => setPicFilter("unassigned")}
-              >
-                <span>Belum Ada PIC</span>
-                <span className="pic-tab-count">{countUnassigned}</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
       <Filters
         search={search}
         setSearch={setSearch}
@@ -3630,6 +3568,20 @@ function BAPage({
           if (!isDrafter) setPicFilter("")
         }}
       >
+        {!isDrafter && (
+          <Select
+            value={picFilter}
+            onChange={(e) => setPicFilter(e.target.value)}
+            aria-label="Filter Petugas PIC"
+          >
+            <option value="">Semua PIC ({records.length})</option>
+            <option value="Mba Aul">Mba Aul ({countAul})</option>
+            <option value="Mas Wahyu">Mas Wahyu ({countWahyu})</option>
+            {countUnassigned > 0 && (
+              <option value="unassigned">Belum Ada PIC ({countUnassigned})</option>
+            )}
+          </Select>
+        )}
         <Select
           value={jenisFilter}
           onChange={(e) => setJenisFilter(e.target.value)}
