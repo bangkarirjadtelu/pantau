@@ -5165,12 +5165,12 @@ tbody tr:hover {
 }
 
 .dp-compact .dp-trigger {
-  height: 27px;
+  height: 25px;
   border: 1px solid transparent;
   background: transparent;
   border-radius: 7px;
-  padding: 0 7px;
-  font-size: 11px;
+  padding: 0 6px;
+  font-size: 10.5px;
   font-weight: 500;
   gap: 5px;
 }
@@ -5233,8 +5233,8 @@ tbody tr:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   color: var(--muted);
   flex-shrink: 0;
@@ -5249,15 +5249,15 @@ tbody tr:hover {
 .dp-popover {
   position: fixed;
   z-index: 260;
-  width: 292px;
+  width: 238px;
   background: #ffffff;
   border: 1px solid #e7e0d8;
-  border-radius: 16px;
-  padding: 13px;
+  border-radius: 12px;
+  padding: 9px 10px;
   box-shadow:
-    0 20px 46px rgba(41, 40, 36, 0.16),
-    0 4px 12px rgba(41, 40, 36, 0.06);
-  animation: dpPopIn 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+    0 16px 36px rgba(41, 40, 36, 0.15),
+    0 3px 10px rgba(41, 40, 36, 0.05);
+  animation: dpPopIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
   user-select: none;
 }
 
@@ -5276,14 +5276,14 @@ tbody tr:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 10px;
+  gap: 4px;
+  margin-bottom: 6px;
 }
 
 .dp-nav-btn {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
   border: 1px solid var(--border);
   background: #ffffff;
   color: var(--text);
@@ -5304,21 +5304,21 @@ tbody tr:hover {
 .dp-header-selects {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex: 1;
   justify-content: center;
 }
 
 .dp-select {
-  height: 30px;
-  border-radius: 8px;
+  height: 24px;
+  border-radius: 6px;
   border: 1px solid var(--border);
   background: var(--warm);
   color: var(--text);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 0 8px;
+  padding: 0 5px;
   cursor: pointer;
   outline: none;
   transition: border-color 0.14s ease, background 0.14s ease;
@@ -5331,44 +5331,44 @@ tbody tr:hover {
 }
 
 .dp-select-year {
-  min-width: 66px;
+  min-width: 54px;
 }
 
 .dp-weekdays {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .dp-weekday {
   text-align: center;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
   color: var(--muted);
-  padding: 4px 0;
+  padding: 2px 0;
 }
 
 .dp-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
-  gap: 2px;
+  gap: 1px;
 }
 
 .dp-day {
-  height: 34px;
+  height: 27px;
   border: 0;
-  border-radius: 9px;
+  border-radius: 7px;
   background: transparent;
   color: var(--text);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 500;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   position: relative;
-  transition: background 0.13s ease, color 0.13s ease, transform 0.1s ease;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.1s ease;
 }
 
 .dp-day:hover {
@@ -5392,7 +5392,7 @@ tbody tr:hover {
   background: var(--primary);
   color: #ffffff;
   font-weight: 700;
-  box-shadow: 0 4px 10px rgba(143, 38, 53, 0.28);
+  box-shadow: 0 3px 8px rgba(143, 38, 53, 0.25);
 }
 
 .dp-day.is-selected:hover {
@@ -5401,20 +5401,20 @@ tbody tr:hover {
 }
 
 .dp-time-bar {
-  margin-top: 10px;
-  padding-top: 10px;
+  margin-top: 7px;
+  padding-top: 7px;
   border-top: 1px solid var(--divider);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .dp-time-label {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
+  gap: 4px;
+  font-size: 10px;
   font-weight: 600;
   color: var(--secondary);
 }
@@ -5422,10 +5422,10 @@ tbody tr:hover {
 .dp-time-controls {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   background: var(--warm);
-  padding: 3px 6px;
-  border-radius: 9px;
+  padding: 2px 5px;
+  border-radius: 7px;
   border: 1px solid var(--border);
 }
 
@@ -5433,11 +5433,11 @@ tbody tr:hover {
   border: 0;
   background: transparent;
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 10.5px;
   font-weight: 600;
   color: var(--text);
-  padding: 2px 3px;
-  border-radius: 5px;
+  padding: 1px 2px;
+  border-radius: 4px;
   cursor: pointer;
   outline: none;
 }
@@ -5448,34 +5448,34 @@ tbody tr:hover {
 }
 
 .dp-time-colon {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   color: var(--muted);
 }
 
 .dp-footer {
-  margin-top: 10px;
-  padding-top: 10px;
+  margin-top: 7px;
+  padding-top: 7px;
   border-top: 1px solid var(--divider);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
 }
 
 .dp-foot-right {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .dp-foot-btn {
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 6px;
   font-family: inherit;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 600;
-  padding: 5px 10px;
+  padding: 3px 8px;
   cursor: pointer;
   transition: all 0.13s ease;
 }

@@ -334,8 +334,8 @@ export function DatePickerField({
   const updatePopoverPosition = () => {
     if (!triggerRef.current) return
     const rect = triggerRef.current.getBoundingClientRect()
-    const popW = includeTime ? 314 : 292
-    const popH = includeTime ? 390 : 340
+    const popW = 238
+    const popH = includeTime ? 315 : 268
     const pad = 12
     const spaceBelow = window.innerHeight - rect.bottom
     const openUp = spaceBelow < popH && rect.top > popH
@@ -594,7 +594,7 @@ export function DatePickerField({
                 onClick={goPrevMonth}
                 aria-label="Bulan sebelumnya"
               >
-                <Icon name="chevronLeft" size={14} />
+                <Icon name="chevronLeft" size={12} />
               </button>
 
               <div className="dp-header-selects">
@@ -630,7 +630,7 @@ export function DatePickerField({
                 onClick={goNextMonth}
                 aria-label="Bulan berikutnya"
               >
-                <Icon name="chevron" size={14} />
+                <Icon name="chevron" size={12} />
               </button>
             </div>
 
