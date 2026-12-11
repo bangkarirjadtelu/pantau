@@ -21,32 +21,6 @@ const STORAGE_KEYS = {
   ACTIVITIES: "pantau_db_activities",
 }
 
-// Offline fallback profiles if API is temporarily unreachable
-export const DEMO_PROFILES: Record<string, { role: Role; fullName: string }> = {
-  "admin@univ.ac.id": { role: "Superadmin", fullName: "Aulia Rahma (Mba Aul)" },
-  "kaur@univ.ac.id": { role: "Kaur", fullName: "Kaur Pengembangan Karir" },
-  "wahyu@univ.ac.id": { role: "Superadmin", fullName: "Wahyu Pratama (Mas Wahyu)" },
-  "kabag@univ.ac.id": { role: "Kabag", fullName: "Kepala Bagian (Kabag)" },
-  "direktur@univ.ac.id": {
-    role: "Direktur Karir dan Pengembangan Alumni",
-    fullName: "Direktur Karir & Pengembangan Alumni",
-  },
-  "admin@instansi.ac.id": { role: "Superadmin", fullName: "Aulia Rahma (Mba Aul)" },
-  "admin@demo.local": { role: "Superadmin", fullName: "Aulia Rahma (Mba Aul)" },
-  "kaur@demo.local": { role: "Kaur", fullName: "Kaur Pengembangan Karir" },
-  "kaur@instansi.ac.id": { role: "Kaur", fullName: "Kaur Pengembangan Karir" },
-  "kabag@demo.local": { role: "Kabag", fullName: "Kepala Bagian (Kabag)" },
-  "kabag@instansi.ac.id": { role: "Kabag", fullName: "Kepala Bagian (Kabag)" },
-  "direktur@demo.local": {
-    role: "Direktur Karir dan Pengembangan Alumni",
-    fullName: "Direktur Karir & Pengembangan Alumni",
-  },
-  "direktur@instansi.ac.id": {
-    role: "Direktur Karir dan Pengembangan Alumni",
-    fullName: "Direktur Karir & Pengembangan Alumni",
-  },
-}
-
 function getLocal<T>(key: string, defaultVal: T): T {
   try {
     const raw = localStorage.getItem(key)
@@ -168,28 +142,17 @@ export async function loginUser(
       setLocal(STORAGE_KEYS.SESSION, data.user)
       return { user: data.user, error: null }
     }
-  } catch (err) {
-    console.warn("Neon auth API unreachable, falling back to local auth:", err)
-  }
-
-  // Offline / fallback authentication
-  const matched = DEMO_PROFILES[email]
-  if (!matched || password !== "bangkarir2026") {
     return {
       user: null,
-      error: "Email atau kata sandi salah.",
+      error: data.error || "Email atau kata sandi salah.",
+    }
+  } catch (err) {
+    console.warn("Neon auth API unreachable:", err)
+    return {
+      user: null,
+      error: "Gagal terhubung ke server autentikasi. Periksa koneksi dan coba lagi.",
     }
   }
-
-  const user: UserProfile = {
-    id: `local-${email}`,
-    email,
-    fullName: matched.fullName,
-    role: matched.role,
-  }
-
-  setLocal(STORAGE_KEYS.SESSION, user)
-  return { user, error: null }
 }
 
 export async function logoutUser(): Promise<void> {

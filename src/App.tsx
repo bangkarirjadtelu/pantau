@@ -291,8 +291,8 @@ const risCategoryTone = (
 // ============================================================================
 
 function Login({ onLogin }: { onLogin: (user: UserProfile) => void }) {
-  const [email, setEmail] = useState("admin@univ.ac.id")
-  const [password, setPassword] = useState("bangkarir2026")
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
   const [show, setShow] = useState(false)
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
@@ -317,12 +317,6 @@ function Login({ onLogin }: { onLogin: (user: UserProfile) => void }) {
     } finally {
       setLoading(false)
     }
-  }
-
-  const setPreset = (emailPreset: string) => {
-    setEmail(emailPreset)
-    setPassword("bangkarir2026")
-    setError("")
   }
 
   return (
@@ -372,8 +366,8 @@ function Login({ onLogin }: { onLogin: (user: UserProfile) => void }) {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@univ.ac.id"
-              autoComplete="username"
+              placeholder="Masukkan email akun"
+              autoComplete="email"
               required
             />
           </Field>
