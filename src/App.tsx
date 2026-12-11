@@ -40,6 +40,7 @@ import {
   Badge,
   Button,
   Card,
+  DatePickerField,
   Empty,
   Field,
   Icon,
@@ -1089,20 +1090,20 @@ function DateRangeFilter({
         </span>
         <span className="date-filter-title">Periode Tanggal:</span>
         <div className="date-filter-inputs">
-          <input
-            type="date"
-            className="date-input-field"
+          <DatePickerField
+            compact
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
             title="Tanggal Mulai"
+            placeholder="Tgl mulai"
           />
           <span className="date-filter-sep">s/d</span>
-          <input
-            type="date"
-            className="date-input-field"
+          <DatePickerField
+            compact
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
             title="Tanggal Akhir"
+            placeholder="Tgl akhir"
           />
         </div>
         <div className="date-filter-presets">
@@ -1331,20 +1332,20 @@ function DocumentExplorer({
           {(start || end || query) && <button onClick={reset}>Reset</button>}
         </div>
         <div className="explorer-dates-compact">
-          <input
-            type="date"
+          <DatePickerField
+            compact
             aria-label="Tanggal Mulai"
-            className="date-input-field"
             value={start}
             onChange={(e) => setStart(e.target.value)}
+            placeholder="Tgl mulai"
           />
           <span className="date-filter-sep">s/d</span>
-          <input
-            type="date"
+          <DatePickerField
+            compact
             aria-label="Tanggal Akhir"
-            className="date-input-field"
             value={end}
             onChange={(e) => setEnd(e.target.value)}
+            placeholder="Tgl akhir"
           />
         </div>
       </div>

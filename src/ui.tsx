@@ -1,5 +1,6 @@
 import {
   type ButtonHTMLAttributes,
+  type ChangeEvent,
   type CSSProperties,
   Children,
   type InputHTMLAttributes,
@@ -11,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { createPortal } from "react-dom"
 
 export function Icon({ name, size = 18 }: { name: string; size?: number }) {
   const paths: Record<string, ReactNode> = {
@@ -68,6 +70,15 @@ export function Icon({ name, size = 18 }: { name: string; size?: number }) {
       </>
     ),
     chevron: <path d="m9 18 6-6-6-6" />,
+    chevronLeft: <path d="m15 18-6-6 6-6" />,
+    calendar: (
+      <>
+        <rect x="3" y="4" width="18" height="18" rx="2.5" />
+        <line x1="16" y1="2" x2="16" y2="6" />
+        <line x1="8" y1="2" x2="8" y2="6" />
+        <line x1="3" y1="10" x2="21" y2="10" />
+      </>
+    ),
     down: <path d="m6 9 6 6 6-6" />,
     menu: <path d="M4 7h16M4 12h16M4 17h16" />,
     user: (
@@ -178,7 +189,605 @@ export function Field({
   )
 }
 
+const DP_MONTHS = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+]
+
+const DP_MONTHS_SHORT = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+]
+
+const DP_WEEKDAYS = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
+
+function pad2(n: number): string {
+  return String(n).padStart(2, "0")
+}
+
+function parseDateParts(raw: string): {
+  year: number
+  month: number
+  day: number
+  hour: number
+  minute: number
+  second: number
+} | null {
+  const m = raw.match(
+    /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/,
+  )
+  if (!m) return null
+  const year = Number(m[1])
+  const month = Number(m[2]) - 1
+  const day = Number(m[3])
+  const hour = m[4] !== undefined ? Number(m[4]) : 0
+  const minute = m[5] !== undefined ? Number(m[5]) : 0
+  const second = m[6] !== undefined ? Number(m[6]) : 0
+  if (month < 0 || month > 11 || day < 1 || day > 31) return null
+  return { year, month, day, hour, minute, second }
+}
+
+function formatDisplayDate(raw: string, includeTime: boolean, showSeconds: boolean): string {
+  const p = parseDateParts(raw)
+  if (!p) return ""
+  const datePart = `${p.day} ${DP_MONTHS_SHORT[p.month]} ${p.year}`
+  if (!includeTime) return datePart
+  const timePart = showSeconds
+    ? `${pad2(p.hour)}:${pad2(p.minute)}:${pad2(p.second)}`
+    : `${pad2(p.hour)}:${pad2(p.minute)}`
+  return `${datePart}, ${timePart}`
+}
+
+export function DatePickerField({
+  value,
+  defaultValue,
+  onChange,
+  name,
+  required,
+  disabled,
+  readOnly,
+  placeholder,
+  title,
+  step,
+  mode = "date",
+  compact = false,
+  className = "",
+  id,
+  "aria-label": ariaLabel,
+}: {
+  value?: string | number | readonly string[]
+  defaultValue?: string | number | readonly string[]
+  onChange?: (e: ChangeEvent<HTMLInputElement>) => void
+  name?: string
+  required?: boolean
+  disabled?: boolean
+  readOnly?: boolean
+  placeholder?: string
+  title?: string
+  step?: string | number
+  mode?: "date" | "datetime"
+  compact?: boolean
+  className?: string
+  id?: string
+  "aria-label"?: string
+}) {
+  const includeTime = mode === "datetime"
+  const isControlled = value !== undefined
+  const [internalValue, setInternalValue] = useState<string>(() =>
+    defaultValue !== undefined ? String(defaultValue) : "",
+  )
+  const currentValue = isControlled ? String(value ?? "") : internalValue
+
+  const showSeconds =
+    includeTime && (String(step || "") === "1" || currentValue.length >= 19)
+
+  const parsed = useMemo(() => parseDateParts(currentValue), [currentValue])
+
+  const today = useMemo(() => new Date(), [])
+  const [open, setOpen] = useState(false)
+  const [viewYear, setViewYear] = useState<number>(
+    () => parsed?.year ?? today.getFullYear(),
+  )
+  const [viewMonth, setViewMonth] = useState<number>(
+    () => parsed?.month ?? today.getMonth(),
+  )
+  const [pos, setPos] = useState<{ top: number; left: number; ready: boolean }>({
+    top: 0,
+    left: 0,
+    ready: false,
+  })
+
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
+  const isBlocked = Boolean(disabled || readOnly)
+
+  useEffect(() => {
+    if (open && parsed) {
+      setViewYear(parsed.year)
+      setViewMonth(parsed.month)
+    } else if (open && !parsed) {
+      setViewYear(today.getFullYear())
+      setViewMonth(today.getMonth())
+    }
+  }, [open])
+
+  const updatePopoverPosition = () => {
+    if (!triggerRef.current) return
+    const rect = triggerRef.current.getBoundingClientRect()
+    const popW = includeTime ? 314 : 292
+    const popH = includeTime ? 390 : 340
+    const pad = 12
+    const spaceBelow = window.innerHeight - rect.bottom
+    const openUp = spaceBelow < popH && rect.top > popH
+    const top = openUp
+      ? Math.max(pad, rect.top - popH - 6)
+      : Math.min(window.innerHeight - popH - pad, rect.bottom + 6)
+    const left = Math.max(
+      pad,
+      Math.min(rect.left, window.innerWidth - popW - pad),
+    )
+    setPos({ top, left, ready: true })
+  }
+
+  useEffect(() => {
+    if (!open) return
+    updatePopoverPosition()
+    const onResizeOrScroll = () => updatePopoverPosition()
+    const onMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node
+      if (
+        triggerRef.current?.contains(target) ||
+        popoverRef.current?.contains(target)
+      ) {
+        return
+      }
+      setOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false)
+    }
+    window.addEventListener("resize", onResizeOrScroll)
+    window.addEventListener("scroll", onResizeOrScroll, true)
+    document.addEventListener("mousedown", onMouseDown)
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      window.removeEventListener("resize", onResizeOrScroll)
+      window.removeEventListener("scroll", onResizeOrScroll, true)
+      document.removeEventListener("mousedown", onMouseDown)
+      document.removeEventListener("keydown", onKeyDown)
+    }
+  }, [open, includeTime])
+
+  const emitChange = (nextVal: string) => {
+    if (!isControlled) {
+      setInternalValue(nextVal)
+    }
+    if (onChange) {
+      const syntheticEvent = {
+        target: { value: nextVal, name: name || "" },
+        currentTarget: { value: nextVal, name: name || "" },
+      } as ChangeEvent<HTMLInputElement>
+      onChange(syntheticEvent)
+    }
+  }
+
+  const buildValue = (
+    y: number,
+    m: number,
+    d: number,
+    hh: number,
+    mm: number,
+    ss: number,
+  ) => {
+    const dateStr = `${y}-${pad2(m + 1)}-${pad2(d)}`
+    if (!includeTime) return dateStr
+    return showSeconds
+      ? `${dateStr}T${pad2(hh)}:${pad2(mm)}:${pad2(ss)}`
+      : `${dateStr}T${pad2(hh)}:${pad2(mm)}`
+  }
+
+  const handleSelectDay = (y: number, m: number, d: number) => {
+    const now = new Date()
+    const hh = parsed ? parsed.hour : now.getHours()
+    const mm = parsed ? parsed.minute : now.getMinutes()
+    const ss = parsed ? parsed.second : now.getSeconds()
+    emitChange(buildValue(y, m, d, hh, mm, ss))
+    setViewYear(y)
+    setViewMonth(m)
+    if (!includeTime) {
+      setOpen(false)
+    }
+  }
+
+  const handleTimePartChange = (part: "hour" | "minute" | "second", val: number) => {
+    const now = new Date()
+    const base = parsed ?? {
+      year: now.getFullYear(),
+      month: now.getMonth(),
+      day: now.getDate(),
+      hour: now.getHours(),
+      minute: now.getMinutes(),
+      second: now.getSeconds(),
+    }
+    const next = { ...base, [part]: val }
+    emitChange(
+      buildValue(
+        next.year,
+        next.month,
+        next.day,
+        next.hour,
+        next.minute,
+        next.second,
+      ),
+    )
+  }
+
+  const handleToday = () => {
+    const now = new Date()
+    const nextVal = buildValue(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      now.getHours(),
+      now.getMinutes(),
+      now.getSeconds(),
+    )
+    emitChange(nextVal)
+    setViewYear(now.getFullYear())
+    setViewMonth(now.getMonth())
+    if (!includeTime) setOpen(false)
+  }
+
+  const goPrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewMonth(11)
+      setViewYear((y) => y - 1)
+    } else {
+      setViewMonth((m) => m - 1)
+    }
+  }
+
+  const goNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewMonth(0)
+      setViewYear((y) => y + 1)
+    } else {
+      setViewMonth((m) => m + 1)
+    }
+  }
+
+  const calendarDays = useMemo(() => {
+    const firstDayOfMonth = new Date(viewYear, viewMonth, 1)
+    // Monday = 0 ... Sunday = 6
+    const startOffset = (firstDayOfMonth.getDay() + 6) % 7
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate()
+    const daysInPrevMonth = new Date(viewYear, viewMonth, 0).getDate()
+
+    const cells: {
+      year: number
+      month: number
+      day: number
+      outside: boolean
+    }[] = []
+
+    for (let i = startOffset - 1; i >= 0; i--) {
+      const m = viewMonth === 0 ? 11 : viewMonth - 1
+      const y = viewMonth === 0 ? viewYear - 1 : viewYear
+      cells.push({ year: y, month: m, day: daysInPrevMonth - i, outside: true })
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      cells.push({ year: viewYear, month: viewMonth, day: d, outside: false })
+    }
+    const remaining = 42 - cells.length
+    for (let d = 1; d <= remaining; d++) {
+      const m = viewMonth === 11 ? 0 : viewMonth + 1
+      const y = viewMonth === 11 ? viewYear + 1 : viewYear
+      cells.push({ year: y, month: m, day: d, outside: true })
+    }
+    return cells
+  }, [viewYear, viewMonth])
+
+  const yearOptions = useMemo(() => {
+    const minY = Math.min(2018, viewYear - 5, parsed?.year ?? viewYear)
+    const maxY = Math.max(2035, viewYear + 5, parsed?.year ?? viewYear)
+    const arr: number[] = []
+    for (let y = minY; y <= maxY; y++) arr.push(y)
+    return arr
+  }, [viewYear, parsed?.year])
+
+  const displayStr = formatDisplayDate(currentValue, includeTime, showSeconds)
+  const fallbackPlaceholder =
+    placeholder || (compact ? "Pilih tanggal" : includeTime ? "Pilih tanggal & waktu..." : "Pilih tanggal...")
+
+  const activeHour = parsed ? parsed.hour : today.getHours()
+  const activeMinute = parsed ? parsed.minute : today.getMinutes()
+  const activeSecond = parsed ? parsed.second : today.getSeconds()
+
+  return (
+    <div
+      className={`dp-wrap ${compact ? "dp-compact" : "dp-form"} ${
+        isBlocked ? "dp-disabled" : ""
+      } ${className}`}
+      id={id}
+    >
+      <input
+        tabIndex={-1}
+        aria-hidden="true"
+        name={name}
+        value={currentValue}
+        required={required}
+        disabled={disabled}
+        onChange={() => {}}
+        className="dp-hidden-input"
+      />
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        title={title}
+        aria-label={ariaLabel || title}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className={`dp-trigger ${open ? "is-open" : ""} ${
+          !displayStr ? "is-empty" : ""
+        }`}
+        onClick={() => {
+          if (!isBlocked) setOpen((v) => !v)
+        }}
+      >
+        <span className="dp-trigger-icon">
+          <Icon name="calendar" size={compact ? 12 : 14} />
+        </span>
+        <span className="dp-trigger-text">
+          {displayStr || fallbackPlaceholder}
+        </span>
+        {currentValue && !isBlocked && (!required || compact) && (
+          <span
+            role="button"
+            tabIndex={-1}
+            className="dp-clear-inline"
+            title="Hapus tanggal"
+            onClick={(e) => {
+              e.stopPropagation()
+              emitChange("")
+            }}
+          >
+            <Icon name="x" size={compact ? 11 : 12} />
+          </span>
+        )}
+      </button>
+
+      {open &&
+        pos.ready &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            className="dp-popover"
+            role="dialog"
+            aria-label="Pemilih Tanggal"
+            style={{ top: pos.top, left: pos.left }}
+          >
+            <div className="dp-header">
+              <button
+                type="button"
+                className="dp-nav-btn"
+                onClick={goPrevMonth}
+                aria-label="Bulan sebelumnya"
+              >
+                <Icon name="chevronLeft" size={14} />
+              </button>
+
+              <div className="dp-header-selects">
+                <select
+                  className="dp-select"
+                  value={viewMonth}
+                  onChange={(e) => setViewMonth(Number(e.target.value))}
+                  aria-label="Pilih bulan"
+                >
+                  {DP_MONTHS.map((mName, idx) => (
+                    <option key={mName} value={idx}>
+                      {mName}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="dp-select dp-select-year"
+                  value={viewYear}
+                  onChange={(e) => setViewYear(Number(e.target.value))}
+                  aria-label="Pilih tahun"
+                >
+                  {yearOptions.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                className="dp-nav-btn"
+                onClick={goNextMonth}
+                aria-label="Bulan berikutnya"
+              >
+                <Icon name="chevron" size={14} />
+              </button>
+            </div>
+
+            <div className="dp-weekdays">
+              {DP_WEEKDAYS.map((wd) => (
+                <span key={wd} className="dp-weekday">
+                  {wd}
+                </span>
+              ))}
+            </div>
+
+            <div className="dp-grid">
+              {calendarDays.map((cell) => {
+                const isToday =
+                  cell.year === today.getFullYear() &&
+                  cell.month === today.getMonth() &&
+                  cell.day === today.getDate()
+                const isSelected =
+                  Boolean(parsed) &&
+                  parsed!.year === cell.year &&
+                  parsed!.month === cell.month &&
+                  parsed!.day === cell.day
+
+                return (
+                  <button
+                    key={`${cell.year}-${cell.month}-${cell.day}`}
+                    type="button"
+                    className={`dp-day ${cell.outside ? "is-outside" : ""} ${
+                      isToday ? "is-today" : ""
+                    } ${isSelected ? "is-selected" : ""}`}
+                    onClick={() =>
+                      handleSelectDay(cell.year, cell.month, cell.day)
+                    }
+                  >
+                    {cell.day}
+                  </button>
+                )
+              })}
+            </div>
+
+            {includeTime && (
+              <div className="dp-time-bar">
+                <span className="dp-time-label">
+                  <Icon name="clock" size={12} />
+                  <span>Waktu</span>
+                </span>
+                <div className="dp-time-controls">
+                  <select
+                    className="dp-time-select"
+                    value={activeHour}
+                    onChange={(e) =>
+                      handleTimePartChange("hour", Number(e.target.value))
+                    }
+                    aria-label="Jam"
+                  >
+                    {Array.from({ length: 24 }, (_, i) => (
+                      <option key={i} value={i}>
+                        {pad2(i)}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="dp-time-colon">:</span>
+                  <select
+                    className="dp-time-select"
+                    value={activeMinute}
+                    onChange={(e) =>
+                      handleTimePartChange("minute", Number(e.target.value))
+                    }
+                    aria-label="Menit"
+                  >
+                    {Array.from({ length: 60 }, (_, i) => (
+                      <option key={i} value={i}>
+                        {pad2(i)}
+                      </option>
+                    ))}
+                  </select>
+                  {showSeconds && (
+                    <>
+                      <span className="dp-time-colon">:</span>
+                      <select
+                        className="dp-time-select"
+                        value={activeSecond}
+                        onChange={(e) =>
+                          handleTimePartChange("second", Number(e.target.value))
+                        }
+                        aria-label="Detik"
+                      >
+                        {Array.from({ length: 60 }, (_, i) => (
+                          <option key={i} value={i}>
+                            {pad2(i)}
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            <div className="dp-footer">
+              <button
+                type="button"
+                className="dp-foot-btn dp-foot-clear"
+                onClick={() => {
+                  emitChange("")
+                  setOpen(false)
+                }}
+              >
+                Kosongkan
+              </button>
+              <div className="dp-foot-right">
+                <button
+                  type="button"
+                  className="dp-foot-btn dp-foot-today"
+                  onClick={handleToday}
+                >
+                  {includeTime ? "Sekarang" : "Hari Ini"}
+                </button>
+                {includeTime && (
+                  <button
+                    type="button"
+                    className="dp-foot-btn dp-foot-done"
+                    onClick={() => setOpen(false)}
+                  >
+                    Selesai
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </div>
+  )
+}
+
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+  if (props.type === "date" || props.type === "datetime-local") {
+    return (
+      <DatePickerField
+        value={props.value}
+        defaultValue={props.defaultValue}
+        onChange={props.onChange}
+        name={props.name}
+        required={props.required}
+        disabled={props.disabled}
+        readOnly={props.readOnly}
+        placeholder={props.placeholder}
+        title={props.title}
+        step={props.step}
+        mode={props.type === "datetime-local" ? "datetime" : "date"}
+        className={props.className}
+        id={props.id}
+        aria-label={props["aria-label"]}
+      />
+    )
+  }
   return <input className="input" {...props} />
 }
 
