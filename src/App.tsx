@@ -254,6 +254,18 @@ const currentStage = (r: RIS) =>
   [...r.stages].reverse().find((s) => s.mulai) ??
   r.stages[0]
 
+const isRektorPosition = (posisi?: string) =>
+  (posisi || "").trim().toLowerCase() === "rektor"
+
+const isBAFinished = (r: BA) => {
+  const last = r.handling.at(-1)
+  return (
+    Boolean(last?.selesai) ||
+    isRektorPosition(last?.posisi) ||
+    r.continuation !== "Belum Diputuskan"
+  )
+}
+
 const statusTone = (
   s: string,
 ): "neutral" | "success" | "warning" | "info" | "danger" | "accent" => {
@@ -2069,8 +2081,8 @@ function DashboardBA({
     })
   }, [ba, startDate, endDate])
 
-  const active = filteredBA.filter((r) => !r.handling.at(-1)?.selesai).length
-  const done = filteredBA.length - active
+  const done = filteredBA.filter((r) => isBAFinished(r)).length
+  const active = filteredBA.length - done
   const continued = filteredBA.filter(
     (r) => r.continuation === "Dilanjutkan ke RIS/SK",
   ).length
@@ -3026,9 +3038,9 @@ function BAPage({
         !["JAD - Pengangkatan pertama", "JAD - BKD", "JAD - Ajuan LK dan GB", "JAD - Serdos", "JAD - OPEX dan CAPEX", "Karir - Pergerakan struktural (promosi)", "Karir - Pergerakan struktural (demosi)", "Karir - Pergerakan struktural (rotasi)", "Karir - Permohonan assessment", "Karir - Pindah homebase", "Karir - Lintas karir", "Karir - Penyesuaian SOTK"].includes(r.jenis))
     const matchesDashboard =
       initialFilter === "aktif"
-        ? !r.handling.at(-1)?.selesai
+        ? !isBAFinished(r)
         : initialFilter === "selesai"
-          ? Boolean(r.handling.at(-1)?.selesai)
+          ? isBAFinished(r)
           : initialFilter === "tindak"
             ? r.continuation === "Belum Diputuskan" ||
             !r.nomor ||
@@ -3155,7 +3167,10 @@ function BAPage({
               ? "Drafter"
               : formHandlingPosition || "Drafter",
             mulai: draftMulai,
-            selesai: undefined,
+            selesai:
+              !isCreatedByKaur && isRektorPosition(formHandlingPosition)
+                ? draftMulai
+                : undefined,
             catatan:
               String(f.get("catatan") || "").trim() ||
               `Disposisi penugasan draf Berita Acara kepada ${finalPicName}`,
@@ -3275,6 +3290,10 @@ function BAPage({
             ...h,
             posisi: editHandlingPosition || h.posisi,
             mulai: editTanggalEksekusi || h.mulai,
+            selesai:
+              isRektorPosition(editHandlingPosition || h.posisi) && !h.selesai
+                ? editTanggalEksekusi || h.mulai
+                : h.selesai,
             catatan:
               h.catatan ||
               `Draf BA dilengkapi oleh ${updaterName}`,
@@ -3404,6 +3423,7 @@ function BAPage({
       const catatan = String(f.get("catatan") || "").trim()
       const newPosisi = formHandlingPosition || String(f.get("posisi"))
       const durasi = calcCalendarDuration(currentHandling.mulai, selesaiInput)
+      const reachesRektor = isRektorPosition(newPosisi)
 
       const updatedHandling: Handling[] = selected.handling.map((h, i) => {
         if (i === currentIdx) {
@@ -3421,8 +3441,12 @@ function BAPage({
       const newHandling: Handling = {
         posisi: newPosisi,
         mulai: selesaiInput, // Waktu selesai posisi sebelumnya OTOMATIS jadi waktu mulai posisi berikutnya!
-        selesai: undefined,
-        catatan: catatan || "Menunggu proses disposisi/penanganan.",
+        selesai: reachesRektor ? selesaiInput : undefined,
+        catatan:
+          catatan ||
+          (reachesRektor
+            ? "Berkas telah sampai di Rektor dan penanganan BA otomatis selesai."
+            : "Menunggu proses disposisi/penanganan."),
         author: user?.fullName || "Administrator",
         recorded: now,
       }
@@ -3441,10 +3465,12 @@ function BAPage({
       log(
         "Melanjutkan Penanganan BA",
         selected.nomor,
-        `Menyelesaikan penanganan pada '${currentHandling.posisi}' pada ${fmt(selesaiInput)} (Durasi: ${durasi}). Melanjutkan ke '${newPosisi}' mulai ${fmt(selesaiInput)}.`,
+        `Menyelesaikan penanganan pada '${currentHandling.posisi}' pada ${fmt(selesaiInput)} (Durasi: ${durasi}). Melanjutkan ke '${newPosisi}'${reachesRektor ? " (otomatis selesai di Rektor)" : ` mulai ${fmt(selesaiInput)}`}.`,
       )
       notify(
-        "Penanganan posisi berhasil diselesaikan dan posisi berikutnya terhubung otomatis.",
+        reachesRektor
+          ? "Penanganan telah mencapai Rektor dan otomatis ditandai selesai."
+          : "Penanganan posisi berhasil diselesaikan dan posisi berikutnya terhubung otomatis.",
         "success",
       )
       closeHandlingModal()
@@ -3906,7 +3932,7 @@ function BAPage({
                       <td style={{ whiteSpace: "nowrap" }}>
                         {isAdmin ? (
                           <QuickEdit
-                            tone="info"
+                            tone={isBAFinished(r) ? "success" : "info"}
                             label="Perbarui posisi saat ini"
                             onClick={() => {
                               setReturnToDetail(false)
@@ -3922,7 +3948,7 @@ function BAPage({
                             {r.handling.at(-1)?.posisi ?? "Belum diisi"}
                           </QuickEdit>
                         ) : (
-                          <Badge tone="info">
+                          <Badge tone={isBAFinished(r) ? "success" : "info"}>
                             {r.handling.at(-1)?.posisi ?? "Belum diisi"}
                           </Badge>
                         )}
@@ -4058,7 +4084,7 @@ function BAPage({
                   <DataValue label="Posisi Saat Ini">
                     {isAdmin ? (
                       <QuickEdit
-                        tone="info"
+                        tone={isBAFinished(r) ? "success" : "info"}
                         label="Perbarui posisi"
                         onClick={() => {
                           setReturnToDetail(false)
@@ -4351,8 +4377,8 @@ function BAPage({
                 </div>
               </div>
               {selected.handling.at(-1) && (
-                <Badge tone={!selected.handling.at(-1)?.selesai ? "accent" : "success"}>
-                  {!selected.handling.at(-1)?.selesai ? "📍 Saat ini: " : "✅ Terakhir: "}
+                <Badge tone={!isBAFinished(selected) ? "accent" : "success"}>
+                  {!isBAFinished(selected) ? "📍 Saat ini: " : "✅ Selesai: "}
                   {selected.handling.at(-1)?.posisi}
                 </Badge>
               )}
@@ -4361,9 +4387,18 @@ function BAPage({
             {selected.handling.length ? (
               <div style={{ display: "flex", flexDirection: "column" }}>
                 {selected.handling.map((h, i) => {
-                  const isRunning = i === selected.handling.length - 1 && !h.selesai
                   const isLast = i === selected.handling.length - 1
-                  const durasi = calcCalendarDuration(h.mulai, h.selesai)
+                  const isRunning =
+                    isLast &&
+                    !h.selesai &&
+                    !isRektorPosition(h.posisi) &&
+                    selected.continuation === "Belum Diputuskan"
+                  const durasi =
+                    !isRunning && !h.selesai
+                      ? isRektorPosition(h.posisi)
+                        ? "Selesai otomatis di Rektor"
+                        : "Selesai"
+                      : calcCalendarDuration(h.mulai, h.selesai)
                   return (
                     <div
                       key={`${h.posisi}-${i}`}
@@ -4481,7 +4516,11 @@ function BAPage({
                           <span>
                             {fmtCompact(h.mulai)} →{" "}
                             <strong style={{ color: isRunning ? "var(--primary)" : "#334155", fontWeight: 600 }}>
-                              {h.selesai ? fmtCompact(h.selesai) : "Sekarang"}
+                              {h.selesai
+                                ? fmtCompact(h.selesai)
+                                : isRunning
+                                  ? "Sekarang"
+                                  : "Selesai otomatis"}
                             </strong>
                           </span>
                           {h.author && (
