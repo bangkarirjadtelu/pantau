@@ -2850,6 +2850,7 @@ function BAPage({
   log,
   notify,
   onQuickAddEmployee,
+  onCloseDetail,
 }: {
   records: BA[]
   setRecords: (b: BA[]) => void
@@ -2866,15 +2867,24 @@ function BAPage({
     loker: string
     unit: string
   }) => string | null
+  onCloseDetail?: () => void
 }) {
+  const isKnownInitialFilter =
+    !initialFilter ||
+    [
+      "aktif",
+      "selesai",
+      "tindak",
+      "lanjut",
+      "tidak",
+      "Mba Aul",
+      "Mas Wahyu",
+      "unassigned",
+    ].includes(initialFilter) ||
+    initialFilter.startsWith("jenis:") ||
+    records.some((x) => x.id === initialFilter)
   const [search, setSearch] = useState(
-    initialFilter &&
-      !["aktif", "selesai", "tindak", "lanjut", "tidak"].includes(
-        initialFilter,
-      ) &&
-      !initialFilter.startsWith("ba")
-      ? initialFilter
-      : "",
+    isKnownInitialFilter ? "" : initialFilter,
   )
   const [positionFilter, setPositionFilter] = useState("")
   const [continuationFilter, setContinuationFilter] = useState("")
@@ -4136,7 +4146,10 @@ function BAPage({
             : `Draf (NDE: ${selected.nde})`
             }`}
           wide
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            setSelected(null)
+            onCloseDetail?.()
+          }}
         >
           {/* HERO SUMMARY CARD */}
           <div className="detail-hero-card">
@@ -6321,6 +6334,7 @@ function RISPage({
   log,
   notify,
   onQuickAddEmployee,
+  onCloseDetail,
 }: {
   records: RIS[]
   setRecords: (r: RIS[]) => void
@@ -6336,6 +6350,7 @@ function RISPage({
     loker: string
     unit: string
   }) => string | null
+  onCloseDetail?: () => void
 }) {
   const stageFilter = initialFilter.startsWith("stage:")
     ? initialFilter.split(":")
@@ -7019,7 +7034,10 @@ function RISPage({
         <Modal
           title={`Detail RIS/SK · ${selected.nomor}`}
           wide
-          onClose={() => setSelected(null)}
+          onClose={() => {
+            setSelected(null)
+            onCloseDetail?.()
+          }}
         >
           {/* HERO SUMMARY CARD */}
           <div className="detail-hero-card">
@@ -9646,9 +9664,19 @@ export default function App() {
 
   const isAdmin = sessionUser?.role === "Superadmin"
 
+  const [detailOrigin, setDetailOrigin] = useState<Page | null>(null)
+
   const go = (p: Page, f = "") => {
+    setPage((prev) => {
+      const openingDocFromDashboard =
+        prev === "ringkasan" &&
+        Boolean(f) &&
+        ((p === "ba" && ba.some((x) => x.id === f)) ||
+          (p === "ris" && ris.some((x) => x.id === f)))
+      setDetailOrigin(openingDocFromDashboard ? "ringkasan" : null)
+      return p
+    })
     setFilter(f)
-    setPage(p)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
 
@@ -9752,6 +9780,16 @@ export default function App() {
           log={log}
           notify={notify}
           onQuickAddEmployee={quickAddEmployee}
+          onCloseDetail={
+            detailOrigin
+              ? () => {
+                  const target = detailOrigin
+                  setDetailOrigin(null)
+                  setFilter("")
+                  setPage(target)
+                }
+              : undefined
+          }
         />
       )
     }
@@ -9767,6 +9805,16 @@ export default function App() {
           log={log}
           notify={notify}
           onQuickAddEmployee={quickAddEmployee}
+          onCloseDetail={
+            detailOrigin
+              ? () => {
+                  const target = detailOrigin
+                  setDetailOrigin(null)
+                  setFilter("")
+                  setPage(target)
+                }
+              : undefined
+          }
         />
       )
     }
@@ -9837,6 +9885,7 @@ export default function App() {
     sotkPositions,
     activities,
     isAdmin,
+    detailOrigin,
   ])
 
   if (loadingSession) {
